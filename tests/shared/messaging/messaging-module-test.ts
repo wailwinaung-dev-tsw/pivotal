@@ -6,6 +6,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PartyIdType } from '@shared/fspiop';
 import {
+    NatsMessageBusService,
     IMessageBus,
     MESSAGE_BUS,
     IResponseSubscriber,
@@ -92,6 +93,46 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             assert.ok(subscriber != null);
             assert.equal(typeof subscriber.waitFor, 'function');
         });
+    });
+
+    it('receives callbacks after an asynchronous NATS connection at startup', async () => {
+        const subject = 'pivotal.fspiop.response.test';
+        let deliver!: () => void;
+        const incoming = new Promise<void>(resolve => { deliver = resolve; });
+        const messages = {
+            async *[Symbol.asyncIterator]() {
+                await incoming;
+                yield { subject, data: new TextEncoder().encode('{"ok":true}'), ack() {} };
+            },
+            stop() { deliver(); },
+        };
+        const jetstream = {
+            jetstreamManager: async () => ({
+                streams: { find: async () => 'responses' },
+                consumers: { add: async () => {}, delete: async () => {} },
+            }),
+            consumers: { get: async () => ({ consume: async () => messages }) },
+        };
+        const bus = {
+            isConnected: false,
+            async onModuleInit() {
+                await new Promise<void>(resolve => setImmediate(resolve));
+                this.isConnected = true;
+            },
+            nc: { jetstream: () => jetstream },
+        };
+        const moduleRef = await Test.createTestingModule({
+            imports: [MessagingModule.register({ url: 'nats://localhost:4222' })],
+        }).overrideProvider(NatsMessageBusService).useValue(bus).compile();
+        try {
+            await moduleRef.init();
+            const subscriber = moduleRef.get<IResponseSubscriber>(RESPONSE_SUBSCRIBER);
+            const waiter = subscriber.waitFor(subject, subject + '.error', undefined, 1000);
+            deliver();
+            assert.deepEqual(await waiter.promise, { ok: true });
+        } finally {
+            await moduleRef.close();
+        }
     });
 
     describe('registerAsync()', () => {

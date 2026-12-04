@@ -2,7 +2,7 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { DynamicModule, MiddlewareConsumer, Module, NestModule, Provider, RequestMethod } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { GovernmentPayerDisplayNameStore, OutboundDomainModule } from '@core/outbound/domain';
+import { GovernmentPayerDisplayNameStore, OutboundDomainModule, OutboundOptionsInput } from '@core/outbound/domain';
 import {
     ParticipantAccessKeyStore,
     ParticipantCertRepository,
@@ -13,10 +13,14 @@ import { AccessGuard, DfspCertificateGuard, JwtPolicy, ParticipantGovernmentPaye
 import { CentralRegistryController, CurrentFxRateController, DfspListController, SendMoneyController, TransferStatusController } from './controllers';
 import { WebOutboundSettings } from './required.settings';
 import { AccessKeyStore, PrivateKeyStore } from '@shared/security';
-import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
+import { IRedisClient, REDIS_CLIENT, RedisModule, RedisOptions } from '@shared/redis';
+import { MessagingModule } from '@shared/messaging';
 import { ParticipantSigningKeysCache } from "@core/participant/domain/component/store/participant-signing-keys-cache";
 
 const REQUIRED_SETTINGS = Symbol('WebOutboundRequiredSettings');
+
+@Module({})
+class WebOutboundSettingsModule {}
 
 @Module({})
 export class WebOutboundModule implements NestModule {
@@ -36,27 +40,46 @@ export class WebOutboundModule implements NestModule {
 
     static forRootAsync(asyncOptions: WebOutboundModule.AsyncOptions): DynamicModule {
 
-        const participantDomainModule =
-            ParticipantDomainModule.forRootAsync(
-                {
-                    imports: asyncOptions.imports ?? [],
-                    inject: asyncOptions.inject ?? [],
-                    useFactory: asyncOptions.useFactory,
-                });
-
-        const outboundDomainModule =
-            OutboundDomainModule.forRootAsync(
-                {
-                    imports: [participantDomainModule, ...(asyncOptions.imports ?? [])],
-                    providers: WebOutboundModule.createOutboundDomainProviders(),
-                    useFactory: asyncOptions.useFactory,
-                    inject: asyncOptions.inject ?? [],
-                });
+        const settingsModule: DynamicModule = {
+            module: WebOutboundSettingsModule,
+            imports: asyncOptions.imports,
+            providers: [{
+                provide: REQUIRED_SETTINGS,
+                inject: asyncOptions.inject ?? [],
+                useFactory: asyncOptions.useFactory,
+            }],
+            exports: [REQUIRED_SETTINGS],
+        };
+        const settingsSource = { imports: [settingsModule], inject: [REQUIRED_SETTINGS] };
+        const messaging = MessagingModule.registerAsync({
+            ...settingsSource,
+            useFactory: (settings: WebOutboundModule.RequiredSettings) => ({
+                url: settings.natsUrl(),
+                timeoutMs: settings.natsTimeoutMs?.(),
+            }),
+        });
+        const redis = RedisModule.registerAsync({
+            ...settingsSource,
+            useFactory: (settings: WebOutboundModule.RequiredSettings) => settings.redisOptions(),
+        });
+        const participantDomainModule = ParticipantDomainModule.forRootAsync({
+            ...settingsSource,
+            useFactory: (settings: WebOutboundModule.RequiredSettings) => settings,
+        });
+        const outboundDomainModule = OutboundDomainModule.registerAsync({
+            imports: [settingsModule, participantDomainModule],
+            inject: [REQUIRED_SETTINGS],
+            useFactory: (settings: WebOutboundModule.RequiredSettings) => settings.outboundOptions(),
+            dependencies: { messaging, redis },
+            providers: WebOutboundModule.createOutboundDomainProviders(),
+        });
 
         return {
             module: WebOutboundModule,
             imports: [
                 participantDomainModule,
+                settingsModule,
+                redis,
                 outboundDomainModule,
                 ...(asyncOptions.imports ?? []),
             ],
@@ -68,18 +91,13 @@ export class WebOutboundModule implements NestModule {
                 CurrentFxRateController,
             ],
             providers: [
-                ...WebOutboundModule.createProviders(asyncOptions),
+                ...WebOutboundModule.createProviders(),
             ],
         };
     }
 
-    private static createProviders(asyncOptions: WebOutboundModule.AsyncOptions): Provider[] {
+    private static createProviders(): Provider[] {
         return [
-            {
-                provide: REQUIRED_SETTINGS,
-                useFactory: asyncOptions.useFactory,
-                inject: asyncOptions.inject ?? [],
-            },
             {
                 provide: AccessKeyStore,
                 useFactory: (cache: ParticipantSigningKeysCache): AccessKeyStore => {
@@ -138,8 +156,11 @@ export class WebOutboundModule implements NestModule {
 export namespace WebOutboundModule {
 
     export interface RequiredSettings
-        extends ParticipantDomainModule.RequiredSettings,
-            OutboundDomainModule.RequiredSettings {
+        extends ParticipantDomainModule.RequiredSettings {
+        redisOptions(): RedisOptions;
+        outboundOptions(): OutboundOptionsInput;
+        natsUrl(): string;
+        natsTimeoutMs?(): number;
         jwtPolicy(): JwtPolicy;
 
         /** Whether a caller may reach the DFSP-facing leg without a client certificate. */

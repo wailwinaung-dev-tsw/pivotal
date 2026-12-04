@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnApplicationBootstrap } from '@nestjs/common';
 import { AckPolicy, ConsumerMessages, DeliverPolicy, JsMsg, JSONCodec, ReplayPolicy } from 'nats';
 import { ErrorInformationObject, FspiopErrors, FspiopException } from '@shared/fspiop';
 import { IResponseSubscriber, Waiter } from '../../response-subscriber.interface';
@@ -22,7 +22,7 @@ type PendingEntry = {
  * `pivotal.fspiop.response.>` and dispatches to the in-memory `pending` Map keyed by subject.
  */
 @Injectable()
-export class ResponseSubscriberService implements IResponseSubscriber, OnModuleInit, OnModuleDestroy {
+export class ResponseSubscriberService implements IResponseSubscriber, OnApplicationBootstrap, OnModuleDestroy {
     static readonly DEFAULT_TIMEOUT_MS = 30_000;
     private static readonly CONSUMER_NAME_PREFIX = 'fspiop-response';
 
@@ -45,7 +45,8 @@ export class ResponseSubscriberService implements IResponseSubscriber, OnModuleI
         return new FspiopException(errorDef, desc, extensionList);
     }
 
-    async onModuleInit(): Promise<void> {
+    // Nest finishes the bus connection in onModuleInit before running bootstrap hooks.
+    async onApplicationBootstrap(): Promise<void> {
         if (!this.natsBus?.isConnected) {
             return;
         }

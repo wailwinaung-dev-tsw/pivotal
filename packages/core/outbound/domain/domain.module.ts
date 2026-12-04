@@ -1,22 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
-import { DynamicModule, Module, Provider } from '@nestjs/common';
+import { Module, Provider } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule as NestJsTypeOrmModule } from '@nestjs/typeorm';
 import { Transaction } from '@core/audit/domain/model';
 import { PIVOTAL_DB_READ_CONNECTION_NAME } from '@core/audit/domain/repository';
-import { AmountTypeConstraint, FspiopAccessTokenProvider, FspiopAxios, FspiopBearerTokenInterceptor, FspiopSettings, FspiopSigningInterceptor, JwsSigner, MutualTlsAgent } from '@shared/fspiop';
-import { MessagingModule } from '@shared/messaging';
-import { IRedisClient, REDIS_CLIENT, RedisModule } from '@shared/redis';
-import { PostSendMoneyHandler, PutAcceptPartyHandler, PutAcceptQuoteHandler, RegisterMsisdnHandler } from './command';
-import { GetCurrentFxRateHandler, GetDfspListByUsecaseHandler, GetDfspListHandler, GetTransferStatusHandler } from './query';
-import {Iso20022Transformer} from '@shared/iso20022/iso20022-transformer';
-import { AmountDecimalValidator, GovernmentPayerNameResolver, HasPayeeFspIdConstraint, OracleCentralRegistryClient, OutboundSettings, PayerProvidedFeesValidator, PrefixOracleClient, SuspiciousTransactionMonitor, TransferStatusRepository } from './component';
-import * as https from "node:https";
-import { CaStore, ClientCertStore, PrivateKeyStore } from "@shared/security";
+import {
+    AmountTypeConstraint,
+    FspiopAccessTokenProvider,
+    FspiopAxios,
+    FspiopBearerTokenInterceptor,
+    FspiopSettings,
+    FspiopSigningInterceptor,
+    JwsSigner,
+    MutualTlsAgent,
+    toFspiopSettings,
+} from '@shared/fspiop';
+import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
+import {
+    PostSendMoneyHandler,
+    PutAcceptPartyHandler,
+    PutAcceptQuoteHandler,
+    RegisterMsisdnHandler,
+} from './command';
+import {
+    GetCurrentFxRateHandler,
+    GetDfspListByUsecaseHandler,
+    GetDfspListHandler,
+    GetTransferStatusHandler,
+} from './query';
+import { Iso20022Transformer } from '@shared/iso20022/iso20022-transformer';
+import {
+    AmountDecimalValidator,
+    GovernmentPayerNameResolver,
+    HasPayeeFspIdConstraint,
+    OracleCentralRegistryClient,
+    PayerProvidedFeesValidator,
+    PrefixOracleClient,
+    SuspiciousTransactionMonitor,
+    TransferStatusRepository,
+} from './component';
 import { CatalystAxios } from '@shared/catalyst';
+import {
+    ConfigurableModuleClass,
+    OUTBOUND_MODULE_OPTIONS,
+} from './outbound.module-definition';
+import {
+    OutboundOptions,
+    OutboundOptionsInput,
+    outboundOptionsSchema,
+} from './outbound.schema';
 
-const REQUIRED_SETTINGS = Symbol('OutboundDomainRequiredSettings');
+export const OUTBOUND_PARSED_OPTIONS = Symbol('OUTBOUND_PARSED_OPTIONS');
+
 const CommandHandlers = [
     PostSendMoneyHandler,
     PutAcceptPartyHandler,
@@ -30,136 +66,111 @@ const QueryHandlers = [
     GetCurrentFxRateHandler,
 ];
 
-@Module({})
-export class OutboundDomainModule {
+@Module({
+    imports: [
+        CqrsModule,
+        NestJsTypeOrmModule.forFeature([Transaction], PIVOTAL_DB_READ_CONNECTION_NAME),
+    ],
+    providers: [
+        {
+            provide: OUTBOUND_PARSED_OPTIONS,
+            useFactory: (options: OutboundOptionsInput): OutboundOptions =>
+                outboundOptionsSchema.parse(options),
+            inject: [OUTBOUND_MODULE_OPTIONS],
+        },
+        ...OutboundDomainModule.createProviders(),
+        ...CommandHandlers,
+        ...QueryHandlers,
+    ],
+    exports: [CqrsModule],
+})
+export class OutboundDomainModule extends ConfigurableModuleClass {
 
-    static forRootAsync(asyncOptions: OutboundDomainModule.AsyncOptions): DynamicModule {
-        return {
-            module: OutboundDomainModule,
-            imports: [
-                CqrsModule,
-                MessagingModule.registerAsync({
-                    imports: asyncOptions.imports ?? [],
-                    inject: [REQUIRED_SETTINGS],
-                    useFactory: (settings: OutboundDomainModule.RequiredSettings) => ({
-                        url: settings.natsUrl(),
-                        timeoutMs: settings.natsTimeoutMs?.() ?? 2000,
-                    }),
-                }),
-                NestJsTypeOrmModule.forFeature([Transaction], PIVOTAL_DB_READ_CONNECTION_NAME),
-                RedisModule.registerAsync({
-                    imports: asyncOptions.imports ?? [],
-                    inject: [REQUIRED_SETTINGS],
-                    useFactory: (settings: OutboundDomainModule.RequiredSettings) => ({
-                        url: settings.outboundSettings().redisUrl,
-                        defaultTtlMs: settings.outboundSettings().redisCacheItemTimeoutMs,
-                    }),
-                }),
-                ...(asyncOptions.imports ?? []),
-            ],
-            providers: [
-                {
-                    provide: REQUIRED_SETTINGS,
-                    useFactory: asyncOptions.useFactory,
-                    inject: asyncOptions.inject ?? [],
-                },
-                ...OutboundDomainModule.createProviders(asyncOptions),
-                ...(asyncOptions.providers ?? []),
-            ],
-            exports: [CqrsModule, REDIS_CLIENT],
-        };
-    }
-
-    private static createProviders(asyncOptions: OutboundDomainModule.AsyncOptions): Provider[] {
+    private static createProviders(): Provider[] {
         return [
             {
-                provide: OutboundSettings,
-                useFactory: (settings: OutboundDomainModule.RequiredSettings): OutboundSettings => settings.outboundSettings(),
-                inject: [REQUIRED_SETTINGS],
-            },
-            {
                 provide: FspiopSettings,
-                useFactory: (outboundSettings: OutboundSettings): FspiopSettings => outboundSettings.fspiopSettings,
-                inject: [OutboundSettings],
+                useFactory: (options: OutboundOptions): FspiopSettings =>
+                    toFspiopSettings(options.fspiop),
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
             {
                 provide: SuspiciousTransactionMonitor,
                 useFactory: (
-                    outboundSettings: OutboundSettings,
+                    options: OutboundOptions,
                     redisClient: IRedisClient,
                 ): SuspiciousTransactionMonitor =>
                     new SuspiciousTransactionMonitor(
                         redisClient,
-                        outboundSettings.suspiciousTxnWindowMs,
-                        outboundSettings.suspiciousTxnThreshold,
-                        outboundSettings.suspiciousTxnMonitoringEnabled,
-                        outboundSettings.suspiciousTxnMatchingFields,
+                        options.suspicious.windowMinutes * 60_000,
+                        options.suspicious.threshold,
+                        options.suspicious.enabled,
+                        options.suspicious.matchingFields,
                     ),
-                inject: [OutboundSettings, REDIS_CLIENT],
+                inject: [OUTBOUND_PARSED_OPTIONS, REDIS_CLIENT],
             },
             {
                 provide: AmountDecimalValidator,
-                useFactory: (outboundSettings: OutboundSettings): AmountDecimalValidator =>
-                    new AmountDecimalValidator(outboundSettings.amountDecimalPlaces),
-                inject: [OutboundSettings],
+                useFactory: (options: OutboundOptions): AmountDecimalValidator =>
+                    new AmountDecimalValidator(options.validation.amountDecimalPlaces),
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
             {
                 provide: PayerProvidedFeesValidator,
                 useFactory: (
-                    outboundSettings: OutboundSettings,
+                    options: OutboundOptions,
                     amountDecimalValidator: AmountDecimalValidator,
                 ): PayerProvidedFeesValidator =>
                     new PayerProvidedFeesValidator(
-                        outboundSettings.checkPayerFeeAsMandatory,
+                        options.validation.checkPayerFeeAsMandatory,
                         amountDecimalValidator,
-                ),
-                inject: [OutboundSettings, AmountDecimalValidator],
+                    ),
+                inject: [OUTBOUND_PARSED_OPTIONS, AmountDecimalValidator],
             },
             TransferStatusRepository,
-            {                                                                                                                                                                       
+            {
                 provide: AmountTypeConstraint,
-                useFactory: (outboundSettings: OutboundSettings): AmountTypeConstraint => 
-                    new AmountTypeConstraint(outboundSettings.strictAmountType), 
-                inject: [OutboundSettings],
+                useFactory: (options: OutboundOptions): AmountTypeConstraint =>
+                    new AmountTypeConstraint(options.validation.strictAmountType),
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
             {
                 provide: HasPayeeFspIdConstraint,
-                useFactory: (outboundSettings: OutboundSettings): HasPayeeFspIdConstraint =>
-                    new HasPayeeFspIdConstraint(outboundSettings.postSendmoneyPayeeFspIdRequired),
-                inject: [OutboundSettings],
+                useFactory: (options: OutboundOptions): HasPayeeFspIdConstraint =>
+                    new HasPayeeFspIdConstraint(options.validation.postSendmoneyPayeeFspIdRequired),
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
             {
                 provide: PrefixOracleClient,
-                useFactory: (outboundSettings: OutboundSettings, redisClient: IRedisClient): PrefixOracleClient => {
+                useFactory: (options: OutboundOptions, redisClient: IRedisClient): PrefixOracleClient => {
                     return new PrefixOracleClient(
-                        outboundSettings.prefixOracleEndpoint,
-                        outboundSettings.prefixOracleAxiosParams,
+                        options.oracle.prefixEndpoint,
+                        options.oracle.prefixTimeouts ?? {},
                         redisClient,
-                        outboundSettings.prefixOracleCacheTtlMs,
+                        options.oracle.prefixCacheTtlMs,
                     );
                 },
-                inject: [OutboundSettings, REDIS_CLIENT],
+                inject: [OUTBOUND_PARSED_OPTIONS, REDIS_CLIENT],
             },
             {
                 provide: OracleCentralRegistryClient,
-                useFactory: (outboundSettings: OutboundSettings): OracleCentralRegistryClient => {
+                useFactory: (options: OutboundOptions): OracleCentralRegistryClient => {
                     return new OracleCentralRegistryClient(
-                        outboundSettings.centralRegistryOracleEndpoint,
-                        outboundSettings.centralRegistryOracleAxiosParams,
+                        options.oracle.centralRegistryEndpoint,
+                        options.oracle.centralRegistryTimeouts ?? {},
                     );
                 },
-                inject: [OutboundSettings],
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
             {
                 provide: CatalystAxios,
-                useFactory: (outboundSettings: OutboundSettings): CatalystAxios =>
+                useFactory: (options: OutboundOptions): CatalystAxios =>
                     new CatalystAxios(
-                        outboundSettings.catalystUrl,
-                        outboundSettings.catalystAxiosParams,
+                        options.catalyst.url,
+                        options.catalyst.timeouts ?? {},
                     ),
-                inject: [OutboundSettings],
+                inject: [OUTBOUND_PARSED_OPTIONS],
             },
-            ...(asyncOptions.providers ?? []),
             GovernmentPayerNameResolver,
             {
                 provide: Iso20022Transformer,
@@ -171,28 +182,23 @@ export class OutboundDomainModule {
             {
                 provide: FspiopAxios,
                 useFactory: (
-                    outboundSettings: OutboundSettings,
+                    options: OutboundOptions,
+                    fspiopSettings: FspiopSettings,
                     jwsSigner: JwsSigner,
                     iso20022Transformer: Iso20022Transformer,
                 ): FspiopAxios => {
-
-                    const fspiopSettings = outboundSettings.fspiopSettings;
-                    const params = outboundSettings.fspiopAxiosParams;
+                    const params = options.fspiop.timeouts ?? {};
 
                     const interceptors = [
-                        ...(outboundSettings.hubAccessToken != null
+                        ...(options.fspiop.hubAccessToken != null
                             ? [new FspiopBearerTokenInterceptor(
-                                new FspiopAccessTokenProvider(outboundSettings.hubAccessToken)).build()]
+                                new FspiopAccessTokenProvider(options.fspiop.hubAccessToken)).build()]
                             : []),
                         ...(fspiopSettings.useJws
                             ? [new FspiopSigningInterceptor(jwsSigner).build()]
                             : []),
                     ];
 
-                    // Built through MutualTlsAgent so a renewed certificate takes effect
-                    // without a restart. cert-manager rewrites the mounted Secret every
-                    // few weeks; an agent constructed once would keep presenting the
-                    // certificate it started with until the pod was recycled.
                     let mutualTls: MutualTlsAgent | null = null;
 
                     if (fspiopSettings.useMutualTls) {
@@ -202,9 +208,6 @@ export class OutboundDomainModule {
                             verifyDomain: params.verifyDomain,
                         });
 
-                        // Refusing to start beats starting without a client certificate:
-                        // the request would otherwise leave unauthenticated and fail at
-                        // the peer as an opaque handshake error, far from the cause.
                         if (mutualTls == null) {
                             throw new Error(
                                 'Mutual TLS is enabled but no certificate or trust anchor is configured.');
@@ -222,25 +225,8 @@ export class OutboundDomainModule {
                         mutualTls?.httpsAgent(),
                     );
                 },
-                inject: [OutboundSettings, JwsSigner, Iso20022Transformer],
+                inject: [OUTBOUND_PARSED_OPTIONS, FspiopSettings, JwsSigner, Iso20022Transformer],
             },
-            ...CommandHandlers, ...QueryHandlers,
         ];
     }
-}
-
-export namespace OutboundDomainModule {
-
-    export interface RequiredSettings {
-        outboundSettings(): OutboundSettings;
-        natsUrl(): string;
-        natsTimeoutMs?(): number;
-    }
-
-    export type AsyncOptions = {
-        imports?: any[];
-        providers?: Provider[];
-        useFactory: (...args: any[]) => RequiredSettings | Promise<RequiredSettings>;
-        inject?: any[];
-    };
 }

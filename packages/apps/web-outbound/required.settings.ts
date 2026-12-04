@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { ConfigService } from '@nestjs/config';
-import { OutboundSettings, SuspiciousTransactionMonitor } from '@core/outbound/domain';
+import { OutboundOptionsInput, SuspiciousTransactionMonitor } from '@core/outbound/domain';
 import { CentralLedgerAxiosParams } from '@shared/central-ledger';
 import { TypeOrmSettings } from '@shared/typeorm/component/typeorm-settings';
 import {ApiType} from '@shared/iso20022/api-type';
 import { KeyProvider, VaultAuthMethod, VaultSettings } from '@shared/vault';
 import { Pkcs11Settings } from '@shared/pkcs11';
-import { FspiopAccessTokenProvider, FspiopAxiosParams, FspiopSettings } from '@shared/fspiop';
+import { FspiopAccessTokenProvider } from '@shared/fspiop';
+import type { RedisOptions } from '@shared/redis';
 import type { WebOutboundModule } from './web-outbound.module';
 import { JwtPolicy } from './component';
 
@@ -46,62 +47,70 @@ export class WebOutboundSettings
         );
     }
 
-    outboundSettings(): OutboundSettings {
+    redisOptions(): RedisOptions {
+        return {
+            url: this.readRequiredString('REDIS_URL'),
+            defaultTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
+        };
+    }
 
+    outboundOptions(): OutboundOptionsInput {
         const socketTimeoutMs = this.readPositiveInteger('FSPIOP_SOCKET_TIMEOUT_MS');
         const connectionTimeoutMs = this.readPositiveInteger('FSPIOP_CONNECTION_TIMEOUT_MS');
         const verifyServerCertificate = this.readRequiredBoolean('FSPIOP_TLS_VERIFY_SERVER_CERT');
         const verifyDomain = this.readRequiredBoolean('FSPIOP_TLS_VERIFY_DOMAIN');
-        const prefixOracleAxiosParams = {
-            socketTimeoutMs: this.readPositiveInteger('PREFIX_ORACLE_SOCKET_TIMEOUT_MS'),
-            connectionTimeoutMs: this.readPositiveInteger('PREFIX_ORACLE_CONNECTION_TIMEOUT_MS'),
-        };
-        const centralRegistryOracleAxiosParams = {
-            socketTimeoutMs: this.readPositiveInteger('CENTRAL_REGISTRY_ORACLE_SOCKET_TIMEOUT_MS'),
-            connectionTimeoutMs: this.readPositiveInteger('CENTRAL_REGISTRY_ORACLE_CONNECTION_TIMEOUT_MS'),
-        };
 
-        const fspiopAxiosParams: FspiopAxiosParams = {
-            socketTimeoutMs,
-            connectionTimeoutMs,
-            verifyServerCertificate,
-            verifyDomain,
-        };
-
-        return new OutboundSettings(
-            this.readRequiredString('REDIS_URL'),
-            this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
-            new FspiopSettings(
-                this.readRequiredString('FSPIOP_SWITCH_ID'),
-                this.readRequiredString('FSPIOP_PARTIES_URL'),
-                this.readRequiredString('FSPIOP_QUOTES_URL'),
-                this.readRequiredString('FSPIOP_TRANSFERS_URL'),
-                this.readRequiredBoolean('FSPIOP_USE_JWS'),
-                this.readRequiredBoolean('FSPIOP_USE_MUTUAL_TLS'),
-                ApiType.parse(this.readRequiredString('API_TYPE')),
-                this.readRequiredBoolean('FSPIOP_TRANSFORM_VALIDATE_TARGET'),
-            ),
-            fspiopAxiosParams,
-            this.readRequiredString('PREFIX_ORACLE_ENDPOINT'),
-            prefixOracleAxiosParams,
-            this.readRequiredPositiveInteger('PREFIX_ORACLE_CACHE_TTL_MS'),
-            this.readOptionalString('CENTRAL_REGISTRY_ORACLE_ENDPOINT'),
-            centralRegistryOracleAxiosParams,
-            this.readNonNegativeInteger('DECIMAL_PLACES') ?? 0,
-            this.readOptionalBoolean('STRICT_AMOUNT_TYPE') ?? false,
-            this.readBoolean('CHECK_PAYER_FEE_AS_MANDATORY', false),
-            this.readBoolean('POST_SENDMONEY_PAYEE_FSPID_REQUIRED', true),
-            this.readBoolean('SUSPICIOUS_TRANSACTION_MONITORING_ENABLED', true),
-            this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_MONITORING_DURATION_MINUTES', 3),
-            this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_THRESHOLD', 10),
-            this.readSuspiciousTransactionMatchingFields(),
-            this.hubAccessToken(socketTimeoutMs),
-            this.readOptionalString('CATALYST_URL') ?? 'http://localhost:4000',
-            {
-                socketTimeoutMs: this.readPositiveInteger('CATALYST_SOCKET_TIMEOUT_MS'),
-                connectionTimeoutMs: this.readPositiveInteger('CATALYST_CONNECTION_TIMEOUT_MS'),
+        return {
+            fspiop: {
+                switchId: this.readRequiredString('FSPIOP_SWITCH_ID'),
+                partiesUrl: this.readRequiredString('FSPIOP_PARTIES_URL'),
+                quotesUrl: this.readRequiredString('FSPIOP_QUOTES_URL'),
+                transfersUrl: this.readRequiredString('FSPIOP_TRANSFERS_URL'),
+                useJws: this.readRequiredBoolean('FSPIOP_USE_JWS'),
+                useMutualTls: this.readRequiredBoolean('FSPIOP_USE_MUTUAL_TLS'),
+                apiType: ApiType.parse(this.readRequiredString('API_TYPE')),
+                validateTarget: this.readRequiredBoolean('FSPIOP_TRANSFORM_VALIDATE_TARGET'),
+                timeouts: {
+                    socketTimeoutMs,
+                    connectionTimeoutMs,
+                    verifyServerCertificate,
+                    verifyDomain,
+                },
+                hubAccessToken: this.hubAccessToken(socketTimeoutMs),
             },
-        );
+            oracle: {
+                prefixEndpoint: this.readRequiredString('PREFIX_ORACLE_ENDPOINT'),
+                prefixCacheTtlMs: this.readRequiredPositiveInteger('PREFIX_ORACLE_CACHE_TTL_MS'),
+                centralRegistryEndpoint: this.readOptionalString('CENTRAL_REGISTRY_ORACLE_ENDPOINT'),
+                prefixTimeouts: {
+                    socketTimeoutMs: this.readPositiveInteger('PREFIX_ORACLE_SOCKET_TIMEOUT_MS'),
+                    connectionTimeoutMs: this.readPositiveInteger('PREFIX_ORACLE_CONNECTION_TIMEOUT_MS'),
+                },
+                centralRegistryTimeouts: {
+                    socketTimeoutMs: this.readPositiveInteger('CENTRAL_REGISTRY_ORACLE_SOCKET_TIMEOUT_MS'),
+                    connectionTimeoutMs: this.readPositiveInteger('CENTRAL_REGISTRY_ORACLE_CONNECTION_TIMEOUT_MS'),
+                },
+            },
+            validation: {
+                amountDecimalPlaces: this.readNonNegativeInteger('DECIMAL_PLACES') ?? 0,
+                strictAmountType: this.readOptionalBoolean('STRICT_AMOUNT_TYPE') ?? false,
+                checkPayerFeeAsMandatory: this.readBoolean('CHECK_PAYER_FEE_AS_MANDATORY', false),
+                postSendmoneyPayeeFspIdRequired: this.readBoolean('POST_SENDMONEY_PAYEE_FSPID_REQUIRED', true),
+            },
+            suspicious: {
+                enabled: this.readBoolean('SUSPICIOUS_TRANSACTION_MONITORING_ENABLED', true),
+                windowMinutes: this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_MONITORING_DURATION_MINUTES', 3),
+                threshold: this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_THRESHOLD', 10),
+                matchingFields: this.readSuspiciousTransactionMatchingFields(),
+            },
+            catalyst: {
+                url: this.readOptionalString('CATALYST_URL') ?? 'http://localhost:4000',
+                timeouts: {
+                    socketTimeoutMs: this.readPositiveInteger('CATALYST_SOCKET_TIMEOUT_MS'),
+                    connectionTimeoutMs: this.readPositiveInteger('CATALYST_CONNECTION_TIMEOUT_MS'),
+                },
+            },
+        };
     }
 
     /**

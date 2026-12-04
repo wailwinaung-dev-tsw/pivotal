@@ -7,6 +7,7 @@ import {Test} from '@nestjs/testing';
 import {CommandBus} from '@nestjs/cqrs';
 import {PartiesController, QuotesController, TransfersController} from '../../../packages/apps/web-inbound/controllers';
 import {FspiopSettings} from '../../../packages/shared/fspiop/component/fspiop-settings';
+import {toFspiopSettings} from '../../../packages/shared/fspiop';
 import {ApiType} from '../../../packages/shared/iso20022/api-type';
 import {TransformFacades} from '@mojaloop/ml-schema-transformer-lib';
 import {WebInboundSettings} from '../../../packages/apps/web-inbound/required.settings';
@@ -29,6 +30,7 @@ describe('ISO 20022 target validation settings', () => {
         REDIS_CACHE_ITEM_TIMEOUT_MS: '900000',
         PREFIX_ORACLE_ENDPOINT: 'http://prefix-oracle',
         PREFIX_ORACLE_CACHE_TTL_MS: '180000',
+        NATS_URL: 'nats://localhost:4222',
     };
     const runtimeSettings = (
         Settings: typeof WebInboundSettings | typeof WebOutboundSettings,
@@ -37,7 +39,7 @@ describe('ISO 20022 target validation settings', () => {
         const settings = new Settings(new ConfigService({...baseEnv, ...overrides}));
         return settings instanceof WebInboundSettings
             ? settings.fspiopSettings()
-            : settings.outboundSettings().fspiopSettings;
+            : toFspiopSettings(settings.outboundOptions().fspiop);
     };
 
     it('passes the inbound environment flag into runtime settings', () => {
