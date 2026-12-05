@@ -69,6 +69,13 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
     });
 
     describe('register()', () => {
+        it('rejects invalid options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({ imports: [MessagingModule.register({ url: '' })] }).compile(),
+                /Messaging URL cannot be empty/,
+            );
+        });
+
         it('provides MESSAGE_BUS token synchronously and encapsulates internal NATS provider', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [
@@ -136,6 +143,16 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
     });
 
     describe('registerAsync()', () => {
+        it('rejects invalid factory options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({
+                    imports: [MessagingModule.registerAsync({
+                        useFactory: () => ({ url: 'nats://localhost:4222', timeoutMs: -1 }),
+                    })],
+                }).compile(),
+            );
+        });
+
         it('provides MESSAGE_BUS token asynchronously', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [

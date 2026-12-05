@@ -19,4 +19,5 @@ export const messagingOptionsSchema = z.object({
     timeoutMs: z.number().positive().optional(),
 });
 
-export type MessagingOptions = z.infer<typeof messagingOptionsSchema>;
+export type MessagingOptionsInput = z.input<typeof messagingOptionsSchema>;
+export type MessagingOptions = z.output<typeof messagingOptionsSchema>;
