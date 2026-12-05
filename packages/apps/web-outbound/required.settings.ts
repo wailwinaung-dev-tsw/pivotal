@@ -8,7 +8,7 @@ import {ApiType} from '@shared/iso20022/api-type';
 import { KeyProvider, VaultAuthMethod, VaultSettings } from '@shared/vault';
 import { Pkcs11Settings } from '@shared/pkcs11';
 import { FspiopAccessTokenProvider } from '@shared/fspiop';
-import type { RedisOptions } from '@shared/redis';
+import type { RedisOptionsInput } from '@shared/redis';
 import type { WebOutboundModule } from './web-outbound.module';
 import { JwtPolicy } from './component';
 
@@ -47,7 +47,7 @@ export class WebOutboundSettings
         );
     }
 
-    redisOptions(): RedisOptions {
+    redisOptions(): RedisOptionsInput {
         return {
             url: this.readRequiredString('REDIS_URL'),
             defaultTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),

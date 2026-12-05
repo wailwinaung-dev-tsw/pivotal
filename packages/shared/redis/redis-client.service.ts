@@ -4,8 +4,8 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import { randomUUID } from 'node:crypto';
 import { createClient, RedisClientType } from 'redis';
 import { IRedisClient } from './redis.interface';
-import { REDIS_OPTIONS_TOKEN } from './redis.module-definition';
-import { RedisOptions, redisOptionsSchema } from './redis.schema';
+import { VALIDATED_REDIS_OPTIONS } from './redis.module-definition';
+import { RedisOptions } from './redis.schema';
 
 @Injectable()
 export class RedisClientService implements IRedisClient, OnModuleInit, OnModuleDestroy {
@@ -37,12 +37,11 @@ export class RedisClientService implements IRedisClient, OnModuleInit, OnModuleD
     private connectionLost = false;
     private lastOutageLogAt = 0;
 
-    constructor(@Inject(REDIS_OPTIONS_TOKEN) options: RedisOptions) {
-        const validated = redisOptionsSchema.parse(options);
-        this.defaultTtlMs = validated.defaultTtlMs ?? 0;
+    constructor(@Inject(VALIDATED_REDIS_OPTIONS) options: RedisOptions) {
+        this.defaultTtlMs = options.defaultTtlMs ?? 0;
 
         this.client = createClient({
-            url: validated.url,
+            url: options.url,
             socket: {
                 // Reconnect with capped backoff instead of letting the process die.
                 reconnectStrategy: (retries) => Math.min(retries * 100, 3000),

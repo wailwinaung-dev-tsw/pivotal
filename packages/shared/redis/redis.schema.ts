@@ -8,4 +8,5 @@ export const redisOptionsSchema = z.object({
     defaultTtlMs: z.number().int().nonnegative().optional(),
 });
 
-export type RedisOptions = z.infer<typeof redisOptionsSchema>;
+export type RedisOptionsInput = z.input<typeof redisOptionsSchema>;
+export type RedisOptions = z.output<typeof redisOptionsSchema>;

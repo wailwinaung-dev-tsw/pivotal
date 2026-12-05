@@ -13,7 +13,7 @@ import { AccessGuard, DfspCertificateGuard, JwtPolicy, ParticipantGovernmentPaye
 import { CentralRegistryController, CurrentFxRateController, DfspListController, SendMoneyController, TransferStatusController } from './controllers';
 import { WebOutboundSettings } from './required.settings';
 import { AccessKeyStore, PrivateKeyStore } from '@shared/security';
-import { IRedisClient, REDIS_CLIENT, RedisModule, RedisOptions } from '@shared/redis';
+import { IRedisClient, REDIS_CLIENT, RedisModule, RedisOptionsInput } from '@shared/redis';
 import { MessagingModule } from '@shared/messaging';
 import { ParticipantSigningKeysCache } from "@core/participant/domain/component/store/participant-signing-keys-cache";
 
@@ -157,7 +157,7 @@ export namespace WebOutboundModule {
 
     export interface RequiredSettings
         extends ParticipantDomainModule.RequiredSettings {
-        redisOptions(): RedisOptions;
+        redisOptions(): RedisOptionsInput;
         outboundOptions(): OutboundOptionsInput;
         natsUrl(): string;
         natsTimeoutMs?(): number;

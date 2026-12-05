@@ -58,6 +58,13 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
     });
 
     describe('RedisModule.register', () => {
+        it('rejects invalid options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({ imports: [RedisModule.register({ url: '' })] }).compile(),
+                /Redis URL cannot be empty/,
+            );
+        });
+
         it('provides REDIS_CLIENT to consumers', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [
@@ -86,6 +93,16 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
     });
 
     describe('RedisModule.registerAsync', () => {
+        it('rejects invalid factory options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({
+                    imports: [RedisModule.registerAsync({
+                        useFactory: () => ({ url: 'redis://localhost:6379', defaultTtlMs: -1 }),
+                    })],
+                }).compile(),
+            );
+        });
+
         it('provides REDIS_CLIENT with async factory', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [
