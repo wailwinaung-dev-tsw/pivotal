@@ -2,7 +2,6 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { z } from 'zod';
 import { axiosClientParamsSchema } from '@shared/axios';
-import { fspiopSettingsSchema } from '@shared/fspiop';
 import { SuspiciousTransactionMatchField } from './component/suspicious-transaction-monitor';
 
 export const oracleOptionsSchema = z.object({
@@ -51,7 +50,6 @@ export const suspiciousOptionsSchema = z.object({
 
 export const outboundOptionsSchema = z.object({
     transferCacheTtlMs: z.number().int().positive(),
-    fspiop: fspiopSettingsSchema,
     oracle: oracleOptionsSchema,
     validation: validationOptionsSchema,
     suspicious: suspiciousOptionsSchema,

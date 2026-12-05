@@ -5,17 +5,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule as NestJsTypeOrmModule } from '@nestjs/typeorm';
 import { Transaction } from '@core/audit/domain/model';
 import { PIVOTAL_DB_READ_CONNECTION_NAME } from '@core/audit/domain/repository';
-import {
-    AmountTypeConstraint,
-    FspiopAccessTokenProvider,
-    FspiopAxios,
-    FspiopBearerTokenInterceptor,
-    FspiopSettings,
-    FspiopSigningInterceptor,
-    JwsSigner,
-    MutualTlsAgent,
-    toFspiopSettings,
-} from '@shared/fspiop';
+import { AmountTypeConstraint } from '@shared/fspiop';
 import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
 import {
     PostSendMoneyHandler,
@@ -29,7 +19,6 @@ import {
     GetDfspListHandler,
     GetTransferStatusHandler,
 } from './query';
-import { Iso20022Transformer } from '@shared/iso20022/iso20022-transformer';
 import {
     AmountDecimalValidator,
     GovernmentPayerNameResolver,
@@ -86,12 +75,6 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
 
     private static createProviders(): Provider[] {
         return [
-            {
-                provide: FspiopSettings,
-                useFactory: (options: OutboundOptions): FspiopSettings =>
-                    toFspiopSettings(options.fspiop),
-                inject: [VALIDATED_OUTBOUND_OPTIONS],
-            },
             {
                 provide: SuspiciousTransactionMonitor,
                 useFactory: (
@@ -161,61 +144,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                 inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             GovernmentPayerNameResolver,
-            {
-                provide: Iso20022Transformer,
-                useFactory: (settings: FspiopSettings): Iso20022Transformer => {
-                    return new Iso20022Transformer(settings);
-                },
-                inject: [FspiopSettings],
-            },
-            {
-                provide: FspiopAxios,
-                useFactory: (
-                    options: OutboundOptions,
-                    fspiopSettings: FspiopSettings,
-                    jwsSigner: JwsSigner,
-                    iso20022Transformer: Iso20022Transformer,
-                ): FspiopAxios => {
-                    const params = options.fspiop.timeouts ?? {};
 
-                    const interceptors = [
-                        ...(options.fspiop.hubAccessToken != null
-                            ? [new FspiopBearerTokenInterceptor(
-                                new FspiopAccessTokenProvider(options.fspiop.hubAccessToken)).build()]
-                            : []),
-                        ...(fspiopSettings.useJws
-                            ? [new FspiopSigningInterceptor(jwsSigner).build()]
-                            : []),
-                    ];
-
-                    let mutualTls: MutualTlsAgent | null = null;
-
-                    if (fspiopSettings.useMutualTls) {
-                        mutualTls = MutualTlsAgent.create({
-                            rejectUnauthorized: params.verifyServerCertificate ?? true,
-                            connectionTimeoutMs: params.connectionTimeoutMs,
-                            verifyDomain: params.verifyDomain,
-                        });
-
-                        if (mutualTls == null) {
-                            throw new Error(
-                                'Mutual TLS is enabled but no certificate or trust anchor is configured.');
-                        }
-
-                        mutualTls.start();
-                    }
-
-                    return new FspiopAxios(
-                        fspiopSettings,
-                        iso20022Transformer,
-                        params,
-                        interceptors,
-                        {},
-                        mutualTls?.httpsAgent(),
-                    );
-                },
-                inject: [VALIDATED_OUTBOUND_OPTIONS, FspiopSettings, JwsSigner, Iso20022Transformer],
-            },
         ];
     }
 }

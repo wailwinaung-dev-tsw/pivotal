@@ -7,7 +7,7 @@ import { TypeOrmSettings } from '@shared/typeorm/component/typeorm-settings';
 import {ApiType} from '@shared/iso20022/api-type';
 import { KeyProvider, VaultAuthMethod, VaultSettings } from '@shared/vault';
 import { Pkcs11Settings } from '@shared/pkcs11';
-import { FspiopAccessTokenProvider } from '@shared/fspiop';
+import { FspiopAccessTokenProvider, FspiopSettingsOptionsInput } from '@shared/fspiop';
 import type { CatalystOptionsInput } from '@shared/catalyst';
 import type { RedisOptionsInput } from '@shared/redis';
 import type { WebOutboundModule } from './web-outbound.module';
@@ -64,31 +64,34 @@ export class WebOutboundSettings
         };
     }
 
-    outboundOptions(): OutboundOptionsInput {
+    fspiopOptions(): FspiopSettingsOptionsInput {
         const socketTimeoutMs = this.readPositiveInteger('FSPIOP_SOCKET_TIMEOUT_MS');
         const connectionTimeoutMs = this.readPositiveInteger('FSPIOP_CONNECTION_TIMEOUT_MS');
         const verifyServerCertificate = this.readRequiredBoolean('FSPIOP_TLS_VERIFY_SERVER_CERT');
         const verifyDomain = this.readRequiredBoolean('FSPIOP_TLS_VERIFY_DOMAIN');
 
         return {
-            transferCacheTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
-            fspiop: {
-                switchId: this.readRequiredString('FSPIOP_SWITCH_ID'),
-                partiesUrl: this.readRequiredString('FSPIOP_PARTIES_URL'),
-                quotesUrl: this.readRequiredString('FSPIOP_QUOTES_URL'),
-                transfersUrl: this.readRequiredString('FSPIOP_TRANSFERS_URL'),
-                useJws: this.readRequiredBoolean('FSPIOP_USE_JWS'),
-                useMutualTls: this.readRequiredBoolean('FSPIOP_USE_MUTUAL_TLS'),
-                apiType: ApiType.parse(this.readRequiredString('API_TYPE')),
-                validateTarget: this.readRequiredBoolean('FSPIOP_TRANSFORM_VALIDATE_TARGET'),
-                timeouts: {
-                    socketTimeoutMs,
-                    connectionTimeoutMs,
-                    verifyServerCertificate,
-                    verifyDomain,
-                },
-                hubAccessToken: this.hubAccessToken(socketTimeoutMs),
+            switchId: this.readRequiredString('FSPIOP_SWITCH_ID'),
+            partiesUrl: this.readRequiredString('FSPIOP_PARTIES_URL'),
+            quotesUrl: this.readRequiredString('FSPIOP_QUOTES_URL'),
+            transfersUrl: this.readRequiredString('FSPIOP_TRANSFERS_URL'),
+            useJws: this.readRequiredBoolean('FSPIOP_USE_JWS'),
+            useMutualTls: this.readRequiredBoolean('FSPIOP_USE_MUTUAL_TLS'),
+            apiType: ApiType.parse(this.readRequiredString('API_TYPE')),
+            validateTarget: this.readRequiredBoolean('FSPIOP_TRANSFORM_VALIDATE_TARGET'),
+            timeouts: {
+                socketTimeoutMs,
+                connectionTimeoutMs,
+                verifyServerCertificate,
+                verifyDomain,
             },
+            hubAccessToken: this.hubAccessToken(socketTimeoutMs),
+        };
+    }
+
+    outboundOptions(): OutboundOptionsInput {
+        return {
+            transferCacheTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
             oracle: {
                 prefixEndpoint: this.readRequiredString('PREFIX_ORACLE_ENDPOINT'),
                 prefixCacheTtlMs: this.readRequiredPositiveInteger('PREFIX_ORACLE_CACHE_TTL_MS'),

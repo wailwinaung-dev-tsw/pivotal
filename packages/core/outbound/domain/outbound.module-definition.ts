@@ -9,6 +9,7 @@ export interface OutboundDependencies {
     messaging: DynamicModule;
     redis: DynamicModule;
     catalyst: DynamicModule;
+    fspiop: DynamicModule;
 }
 
 export interface OutboundModuleExtras {
@@ -27,12 +28,12 @@ export const {
         { imports: [], providers: [], dependencies: undefined },
         (definition, extras) => {
             const deps = extras.dependencies;
-            if (!deps?.messaging || !deps.redis || !deps.catalyst) {
-                throw new Error('OutboundDomainModule requires messaging, redis and catalyst dependencies');
+            if (!deps?.messaging || !deps.redis || !deps.catalyst || !deps.fspiop) {
+                throw new Error('OutboundDomainModule requires messaging, redis, catalyst and fspiop dependencies');
             }
             return {
                 ...definition,
-                imports: [...(definition.imports ?? extras.imports ?? []), deps.messaging, deps.redis, deps.catalyst],
+                imports: [...(definition.imports ?? extras.imports ?? []), deps.messaging, deps.redis, deps.catalyst, deps.fspiop],
                 providers: [...(definition.providers ?? []), ...(extras.providers ?? [])],
             };
         },

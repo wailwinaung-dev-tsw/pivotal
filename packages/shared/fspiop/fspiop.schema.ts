@@ -44,7 +44,10 @@ export type FspiopSettingsOptionsInput = z.input<typeof fspiopSettingsSchema>;
  * Adapter converting Zod options (or input) into legacy FspiopSettings instance.
  */
 export function toFspiopSettings(options: FspiopSettingsOptionsInput): FspiopSettings {
-    const validated = fspiopSettingsSchema.parse(options);
+    return fromValidatedFspiopSettings(fspiopSettingsSchema.parse(options));
+}
+
+export function fromValidatedFspiopSettings(validated: FspiopSettingsOptions): FspiopSettings {
     return new FspiopSettings(
         validated.switchId,
         validated.partiesUrl,

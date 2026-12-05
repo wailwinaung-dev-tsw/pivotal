@@ -10,7 +10,7 @@ import {PIVOTAL_DB_READ_CONNECTION_NAME} from '@core/audit/domain/repository';
 import {ParticipantCertRepository, ParticipantDomainModule} from '@core/participant/domain';
 import {ParticipantSigningKeysCache} from '@core/participant/domain/component/store/participant-signing-keys-cache';
 import {GetCurrentFxRateHandler, PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
-import {JwsSigner} from '@shared/fspiop';
+import {FspiopAxios, JwsSigner} from '@shared/fspiop';
 import {CatalystAxios} from '@shared/catalyst';
 import {REDIS_CLIENT} from '@shared/redis';
 import {AccessGuard} from '../../../packages/apps/web-outbound/component';
@@ -83,22 +83,22 @@ describe('WebOutboundSettings payer fee validation', () => {
     });
 
     it('reads an explicit FSPIOP Hub API type', () => {
-        const options = settings().outboundOptions();
+        const options = settings().fspiopOptions();
 
-        assert.equal(options.fspiop.apiType, ApiType.FSPIOP);
+        assert.equal(options.apiType, ApiType.FSPIOP);
     });
 
     it('reads ISO 20022 Hub API type from env', () => {
-        const options = settings({API_TYPE: 'iso20022'}).outboundOptions();
+        const options = settings({API_TYPE: 'iso20022'}).fspiopOptions();
 
-        assert.equal(options.fspiop.apiType, ApiType.ISO20022);
+        assert.equal(options.apiType, ApiType.ISO20022);
     });
 
     for (const name of ['API_TYPE', 'FSPIOP_TRANSFORM_VALIDATE_TARGET']) {
         it(`requires ${name} instead of using a default`, () => {
             for (const value of [undefined, '', '   ']) {
                 assert.throws(
-                    () => settings({[name]: value}).outboundOptions(),
+                    () => settings({[name]: value}).fspiopOptions(),
                     new RegExp(`Missing required environment variable: ${name}`),
                 );
             }
@@ -107,16 +107,16 @@ describe('WebOutboundSettings payer fee validation', () => {
 
     it('rejects an unsupported Hub API type', () => {
         assert.throws(
-            () => settings({API_TYPE: 'xml'}).outboundOptions(),
+            () => settings({API_TYPE: 'xml'}).fspiopOptions(),
             /Invalid API_TYPE/,
         );
     });
 
     it('passes the ISO target validation flag into runtime settings', () => {
-        assert.equal(settings().outboundOptions().fspiop.validateTarget, false);
-        assert.equal(settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'true'}).outboundOptions().fspiop.validateTarget, true);
+        assert.equal(settings().fspiopOptions().validateTarget, false);
+        assert.equal(settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'true'}).fspiopOptions().validateTarget, true);
         assert.throws(
-            () => settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'}).outboundOptions(),
+            () => settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'}).fspiopOptions(),
             /FSPIOP_TRANSFORM_VALIDATE_TARGET.*boolean/,
         );
     });
@@ -213,11 +213,11 @@ describe('WebOutboundSettings Hub access token', () => {
     };
 
     it('leaves the token off when none of the settings are given', () => {
-        assert.equal(settings().outboundOptions().fspiop.hubAccessToken, undefined);
+        assert.equal(settings().fspiopOptions().hubAccessToken, undefined);
     });
 
     it('reads all three settings', () => {
-        const token = settings({...OAUTH, FSPIOP_SOCKET_TIMEOUT_MS: '5000'}).outboundOptions().fspiop.hubAccessToken;
+        const token = settings({...OAUTH, FSPIOP_SOCKET_TIMEOUT_MS: '5000'}).fspiopOptions().hubAccessToken;
 
         assert.deepEqual(token, {
             tokenUrl: 'https://idp.example/token',
@@ -230,7 +230,7 @@ describe('WebOutboundSettings Hub access token', () => {
     it('refuses a partial set instead of silently sending no token', () => {
         const {FSPIOP_OAUTH_CLIENT_SECRET: _omitted, ...partial} = OAUTH;
 
-        assert.throws(() => settings(partial).outboundOptions(), /must be set together/);
+        assert.throws(() => settings(partial).fspiopOptions(), /must be set together/);
     });
 });
 
@@ -303,6 +303,9 @@ describe('WebOutboundModule wiring', () => {
             assert.equal(moduleRef.get(AccessGuard)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['options'].transferCacheTtlMs, 900000);
+            const fspiop = moduleRef.get(FspiopAxios);
+            assert.equal(moduleRef.get(PostSendMoneyHandler)['fspiopAxios'], fspiop);
+            assert.equal(fspiop.settings.partiesUrl, 'http://parties');
             const catalyst = moduleRef.get(CatalystAxios);
             assert.equal(moduleRef.get(GetCurrentFxRateHandler)['catalystAxios'], catalyst);
             assert.equal(catalyst.catalystUrl, 'http://catalyst:8080');

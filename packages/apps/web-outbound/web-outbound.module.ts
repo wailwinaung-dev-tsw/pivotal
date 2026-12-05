@@ -15,6 +15,7 @@ import { WebOutboundSettings } from './required.settings';
 import { AccessKeyStore, PrivateKeyStore } from '@shared/security';
 import { IRedisClient, REDIS_CLIENT, RedisModule, RedisOptionsInput } from '@shared/redis';
 import { MessagingModule } from '@shared/messaging';
+import { FspiopClientModule, FspiopSettingsOptionsInput } from '@shared/fspiop';
 import { CatalystModule, CatalystOptionsInput } from '@shared/catalyst';
 import { ParticipantSigningKeysCache } from "@core/participant/domain/component/store/participant-signing-keys-cache";
 
@@ -71,11 +72,16 @@ export class WebOutboundModule implements NestModule {
             ...settingsSource,
             useFactory: (settings: WebOutboundModule.RequiredSettings) => settings,
         });
+        const fspiop = FspiopClientModule.registerAsync({
+            imports: [settingsModule, participantDomainModule],
+            inject: [REQUIRED_SETTINGS],
+            useFactory: (settings: WebOutboundModule.RequiredSettings) => settings.fspiopOptions(),
+        });
         const outboundDomainModule = OutboundDomainModule.registerAsync({
             imports: [settingsModule, participantDomainModule],
             inject: [REQUIRED_SETTINGS],
             useFactory: (settings: WebOutboundModule.RequiredSettings) => settings.outboundOptions(),
-            dependencies: { messaging, redis, catalyst },
+            dependencies: { messaging, redis, catalyst, fspiop },
             providers: WebOutboundModule.createOutboundDomainProviders(),
         });
 
@@ -164,6 +170,7 @@ export namespace WebOutboundModule {
         extends ParticipantDomainModule.RequiredSettings {
         redisOptions(): RedisOptionsInput;
         catalystOptions(): CatalystOptionsInput;
+        fspiopOptions(): FspiopSettingsOptionsInput;
         outboundOptions(): OutboundOptionsInput;
         natsUrl(): string;
         natsTimeoutMs?(): number;

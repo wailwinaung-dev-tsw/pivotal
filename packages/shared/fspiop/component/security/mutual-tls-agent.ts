@@ -87,6 +87,10 @@ export class MutualTlsAgent {
         }
     }
 
+    onModuleDestroy(): void {
+        this.stop();
+    }
+
     /** Exposed for tests. True when the material actually changed. */
     reload(): boolean {
         try {

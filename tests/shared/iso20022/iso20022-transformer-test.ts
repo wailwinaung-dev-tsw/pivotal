@@ -39,7 +39,7 @@ describe('ISO 20022 target validation settings', () => {
         const settings = new Settings(new ConfigService({...baseEnv, ...overrides}));
         return settings instanceof WebInboundSettings
             ? settings.fspiopSettings()
-            : toFspiopSettings(settings.outboundOptions().fspiop);
+            : toFspiopSettings(settings.fspiopOptions());
     };
 
     it('passes the inbound environment flag into runtime settings', () => {
