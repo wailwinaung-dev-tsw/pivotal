@@ -40,7 +40,6 @@ import {
     SuspiciousTransactionMonitor,
     TransferStatusRepository,
 } from './component';
-import { CatalystAxios } from '@shared/catalyst';
 import {
     ConfigurableModuleClass,
     OUTBOUND_MODULE_OPTIONS,
@@ -159,15 +158,6 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.oracle.centralRegistryTimeouts ?? {},
                     );
                 },
-                inject: [VALIDATED_OUTBOUND_OPTIONS],
-            },
-            {
-                provide: CatalystAxios,
-                useFactory: (options: OutboundOptions): CatalystAxios =>
-                    new CatalystAxios(
-                        options.catalyst.url,
-                        options.catalyst.timeouts ?? {},
-                    ),
                 inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             GovernmentPayerNameResolver,

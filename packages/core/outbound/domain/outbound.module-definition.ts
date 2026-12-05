@@ -8,6 +8,7 @@ export const VALIDATED_OUTBOUND_OPTIONS = Symbol('ValidatedOutboundOptions');
 export interface OutboundDependencies {
     messaging: DynamicModule;
     redis: DynamicModule;
+    catalyst: DynamicModule;
 }
 
 export interface OutboundModuleExtras {
@@ -26,12 +27,12 @@ export const {
         { imports: [], providers: [], dependencies: undefined },
         (definition, extras) => {
             const deps = extras.dependencies;
-            if (!deps?.messaging || !deps.redis) {
-                throw new Error('OutboundDomainModule requires messaging and redis dependencies');
+            if (!deps?.messaging || !deps.redis || !deps.catalyst) {
+                throw new Error('OutboundDomainModule requires messaging, redis and catalyst dependencies');
             }
             return {
                 ...definition,
-                imports: [...(definition.imports ?? extras.imports ?? []), deps.messaging, deps.redis],
+                imports: [...(definition.imports ?? extras.imports ?? []), deps.messaging, deps.redis, deps.catalyst],
                 providers: [...(definition.providers ?? []), ...(extras.providers ?? [])],
             };
         },

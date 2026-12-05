@@ -3,7 +3,6 @@
 import { z } from 'zod';
 import { axiosClientParamsSchema } from '@shared/axios';
 import { fspiopSettingsSchema } from '@shared/fspiop';
-import { catalystOptionsSchema } from '@shared/catalyst';
 import { SuspiciousTransactionMatchField } from './component/suspicious-transaction-monitor';
 
 export const oracleOptionsSchema = z.object({
@@ -56,7 +55,6 @@ export const outboundOptionsSchema = z.object({
     oracle: oracleOptionsSchema,
     validation: validationOptionsSchema,
     suspicious: suspiciousOptionsSchema,
-    catalyst: catalystOptionsSchema,
 });
 
 export type OutboundOptions = z.infer<typeof outboundOptionsSchema>;

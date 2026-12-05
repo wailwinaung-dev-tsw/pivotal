@@ -8,6 +8,7 @@ import {ApiType} from '@shared/iso20022/api-type';
 import { KeyProvider, VaultAuthMethod, VaultSettings } from '@shared/vault';
 import { Pkcs11Settings } from '@shared/pkcs11';
 import { FspiopAccessTokenProvider } from '@shared/fspiop';
+import type { CatalystOptionsInput } from '@shared/catalyst';
 import type { RedisOptionsInput } from '@shared/redis';
 import type { WebOutboundModule } from './web-outbound.module';
 import { JwtPolicy } from './component';
@@ -50,6 +51,16 @@ export class WebOutboundSettings
     redisOptions(): RedisOptionsInput {
         return {
             url: this.readRequiredString('REDIS_URL'),
+        };
+    }
+
+    catalystOptions(): CatalystOptionsInput {
+        return {
+            url: this.readOptionalString('CATALYST_URL') ?? 'http://localhost:4000',
+            timeouts: {
+                socketTimeoutMs: this.readPositiveInteger('CATALYST_SOCKET_TIMEOUT_MS'),
+                connectionTimeoutMs: this.readPositiveInteger('CATALYST_CONNECTION_TIMEOUT_MS'),
+            },
         };
     }
 
@@ -102,13 +113,6 @@ export class WebOutboundSettings
                 windowMinutes: this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_MONITORING_DURATION_MINUTES', 3),
                 threshold: this.readNonNegativeIntegerOrDefault('SUSPICIOUS_TRANSACTION_THRESHOLD', 10),
                 matchingFields: this.readSuspiciousTransactionMatchingFields(),
-            },
-            catalyst: {
-                url: this.readOptionalString('CATALYST_URL') ?? 'http://localhost:4000',
-                timeouts: {
-                    socketTimeoutMs: this.readPositiveInteger('CATALYST_SOCKET_TIMEOUT_MS'),
-                    connectionTimeoutMs: this.readPositiveInteger('CATALYST_CONNECTION_TIMEOUT_MS'),
-                },
             },
         };
     }

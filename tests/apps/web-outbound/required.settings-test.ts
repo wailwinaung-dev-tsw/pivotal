@@ -9,8 +9,9 @@ import {Transaction} from '@core/audit/domain/model';
 import {PIVOTAL_DB_READ_CONNECTION_NAME} from '@core/audit/domain/repository';
 import {ParticipantCertRepository, ParticipantDomainModule} from '@core/participant/domain';
 import {ParticipantSigningKeysCache} from '@core/participant/domain/component/store/participant-signing-keys-cache';
-import {PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
+import {GetCurrentFxRateHandler, PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
 import {JwsSigner} from '@shared/fspiop';
+import {CatalystAxios} from '@shared/catalyst';
 import {REDIS_CLIENT} from '@shared/redis';
 import {AccessGuard} from '../../../packages/apps/web-outbound/component';
 import {WebOutboundModule} from '../../../packages/apps/web-outbound/web-outbound.module';
@@ -180,10 +181,10 @@ describe('WebOutboundSettings messaging configuration', () => {
 
 describe('WebOutboundSettings Catalyst current FX rate client', () => {
     it('uses the local Catalyst defaults when settings are omitted', () => {
-        const options = settings().outboundOptions();
+        const options = settings().catalystOptions();
 
-        assert.equal(options.catalyst?.url, 'http://localhost:4000');
-        assert.deepEqual(options.catalyst?.timeouts, {
+        assert.equal(options?.url, 'http://localhost:4000');
+        assert.deepEqual(options?.timeouts, {
             socketTimeoutMs: undefined,
             connectionTimeoutMs: undefined,
         });
@@ -194,10 +195,10 @@ describe('WebOutboundSettings Catalyst current FX rate client', () => {
             CATALYST_URL: 'http://catalyst:8080',
             CATALYST_SOCKET_TIMEOUT_MS: '7000',
             CATALYST_CONNECTION_TIMEOUT_MS: '3000',
-        }).outboundOptions();
+        }).catalystOptions();
 
-        assert.equal(options.catalyst?.url, 'http://catalyst:8080');
-        assert.deepEqual(options.catalyst?.timeouts, {
+        assert.equal(options?.url, 'http://catalyst:8080');
+        assert.deepEqual(options?.timeouts, {
             socketTimeoutMs: 7000,
             connectionTimeoutMs: 3000,
         });
@@ -288,7 +289,10 @@ describe('WebOutboundModule wiring', () => {
         const app = WebOutboundModule.forRootAsync({
             useFactory: async () => {
                 calls++;
-                return settings();
+                return settings({
+                    CATALYST_URL: 'http://catalyst:8080',
+                    CATALYST_SOCKET_TIMEOUT_MS: '7000',
+                });
             },
         });
         const moduleRef = await Test.createTestingModule({imports: [app]})
@@ -299,6 +303,10 @@ describe('WebOutboundModule wiring', () => {
             assert.equal(moduleRef.get(AccessGuard)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['options'].transferCacheTtlMs, 900000);
+            const catalyst = moduleRef.get(CatalystAxios);
+            assert.equal(moduleRef.get(GetCurrentFxRateHandler)['catalystAxios'], catalyst);
+            assert.equal(catalyst.catalystUrl, 'http://catalyst:8080');
+            assert.equal(catalyst['params'].socketTimeoutMs, 7000);
             assert.equal(calls, 1);
         } finally {
             await moduleRef.close();

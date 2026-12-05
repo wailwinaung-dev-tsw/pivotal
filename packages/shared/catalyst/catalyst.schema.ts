@@ -14,5 +14,5 @@ export const catalystOptionsSchema = z.object({
     url: 'http://localhost:4000',
 });
 
-export type CatalystOptions = z.infer<typeof catalystOptionsSchema>;
 export type CatalystOptionsInput = z.input<typeof catalystOptionsSchema>;
+export type CatalystOptions = z.output<typeof catalystOptionsSchema>;
