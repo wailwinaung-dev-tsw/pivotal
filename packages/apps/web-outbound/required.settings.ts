@@ -50,7 +50,6 @@ export class WebOutboundSettings
     redisOptions(): RedisOptionsInput {
         return {
             url: this.readRequiredString('REDIS_URL'),
-            defaultTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
         };
     }
 
@@ -61,6 +60,7 @@ export class WebOutboundSettings
         const verifyDomain = this.readRequiredBoolean('FSPIOP_TLS_VERIFY_DOMAIN');
 
         return {
+            transferCacheTtlMs: this.readRequiredPositiveInteger('REDIS_CACHE_ITEM_TIMEOUT_MS'),
             fspiop: {
                 switchId: this.readRequiredString('FSPIOP_SWITCH_ID'),
                 partiesUrl: this.readRequiredString('FSPIOP_PARTIES_URL'),

@@ -13,6 +13,8 @@ import {
     TransactionMessage,
 } from '@shared/messaging';
 import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
+import { VALIDATED_OUTBOUND_OPTIONS } from '../outbound.module-definition';
+import type { OutboundOptions } from '../outbound.schema';
 import {
     FspiopAxios,
     FspiopAxiosError,
@@ -56,6 +58,8 @@ export class PutAcceptQuoteHandler
         private readonly bus: IMessageBus,
         @Inject(AmountDecimalValidator)
         private readonly amountDecimalValidator: AmountDecimalValidator,
+        @Inject(VALIDATED_OUTBOUND_OPTIONS)
+        private readonly options: Pick<OutboundOptions, 'transferCacheTtlMs'>,
     ) {
     }
 
@@ -208,7 +212,7 @@ export class PutAcceptQuoteHandler
 
         if (homeTransactionId != null) {
             transferRequest.homeTransactionId = homeTransactionId;
-            await this.redisClient.set(transferId, transferRequest);
+            await this.redisClient.set(transferId, transferRequest, this.options.transferCacheTtlMs);
         }
 
         const destination = PutAcceptQuoteHandler.getFspId(transferRequest.payee, 'payee');

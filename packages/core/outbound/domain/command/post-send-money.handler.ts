@@ -12,6 +12,8 @@ import {
     TransactionMessage,
 } from '@shared/messaging';
 import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
+import { VALIDATED_OUTBOUND_OPTIONS } from '../outbound.module-definition';
+import type { OutboundOptions } from '../outbound.schema';
 import {
     ExtensionList,
     FspiopAxios,
@@ -51,6 +53,8 @@ export class PostSendMoneyHandler
         private readonly amountDecimalValidator: AmountDecimalValidator,
         @Inject(GovernmentPayerNameResolver)
         private readonly governmentPayerNameResolver: GovernmentPayerNameResolver,
+        @Inject(VALIDATED_OUTBOUND_OPTIONS)
+        private readonly options: Pick<OutboundOptions, 'transferCacheTtlMs'>,
     ) {
     }
 
@@ -276,7 +280,7 @@ export class PostSendMoneyHandler
             );
             const response = SendMoneyResponseMapper.toWaitingForPartyAcceptance(cachedTransaction);
 
-            await this.redisClient.set(transferId, cachedTransaction);
+            await this.redisClient.set(transferId, cachedTransaction, this.options.transferCacheTtlMs);
             await this.bus.publish(
                 AUDIT_TRANSACTION_SUBJECT,
                 TransactionMessage.response(

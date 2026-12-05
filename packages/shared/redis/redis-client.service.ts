@@ -33,13 +33,10 @@ export class RedisClientService implements IRedisClient, OnModuleInit, OnModuleD
 
     private readonly logger = new Logger(RedisClientService.name);
     private readonly client: RedisClientType;
-    private readonly defaultTtlMs: number;
     private connectionLost = false;
     private lastOutageLogAt = 0;
 
     constructor(@Inject(VALIDATED_REDIS_OPTIONS) options: RedisOptions) {
-        this.defaultTtlMs = options.defaultTtlMs ?? 0;
-
         this.client = createClient({
             url: options.url,
             socket: {
@@ -109,14 +106,12 @@ export class RedisClientService implements IRedisClient, OnModuleInit, OnModuleD
 
     async set<T>(key: string, value: T, ttlMs?: number): Promise<void> {
         const serialized = JSON.stringify(value);
-        const resolvedTtlMs = ttlMs ?? this.defaultTtlMs;
-
-        if (resolvedTtlMs <= 0) {
+        if (ttlMs == null || ttlMs <= 0) {
             await this.client.set(key, serialized);
             return;
         }
 
-        await this.client.set(key, serialized, { PX: resolvedTtlMs });
+        await this.client.set(key, serialized, { PX: ttlMs });
     }
 
     async delete(key: string): Promise<void> {

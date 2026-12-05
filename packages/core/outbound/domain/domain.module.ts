@@ -44,14 +44,13 @@ import { CatalystAxios } from '@shared/catalyst';
 import {
     ConfigurableModuleClass,
     OUTBOUND_MODULE_OPTIONS,
+    VALIDATED_OUTBOUND_OPTIONS,
 } from './outbound.module-definition';
 import {
     OutboundOptions,
     OutboundOptionsInput,
     outboundOptionsSchema,
 } from './outbound.schema';
-
-export const OUTBOUND_PARSED_OPTIONS = Symbol('OUTBOUND_PARSED_OPTIONS');
 
 const CommandHandlers = [
     PostSendMoneyHandler,
@@ -73,7 +72,7 @@ const QueryHandlers = [
     ],
     providers: [
         {
-            provide: OUTBOUND_PARSED_OPTIONS,
+            provide: VALIDATED_OUTBOUND_OPTIONS,
             useFactory: (options: OutboundOptionsInput): OutboundOptions =>
                 outboundOptionsSchema.parse(options),
             inject: [OUTBOUND_MODULE_OPTIONS],
@@ -92,7 +91,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                 provide: FspiopSettings,
                 useFactory: (options: OutboundOptions): FspiopSettings =>
                     toFspiopSettings(options.fspiop),
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             {
                 provide: SuspiciousTransactionMonitor,
@@ -107,13 +106,13 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.suspicious.enabled,
                         options.suspicious.matchingFields,
                     ),
-                inject: [OUTBOUND_PARSED_OPTIONS, REDIS_CLIENT],
+                inject: [VALIDATED_OUTBOUND_OPTIONS, REDIS_CLIENT],
             },
             {
                 provide: AmountDecimalValidator,
                 useFactory: (options: OutboundOptions): AmountDecimalValidator =>
                     new AmountDecimalValidator(options.validation.amountDecimalPlaces),
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             {
                 provide: PayerProvidedFeesValidator,
@@ -125,20 +124,20 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.validation.checkPayerFeeAsMandatory,
                         amountDecimalValidator,
                     ),
-                inject: [OUTBOUND_PARSED_OPTIONS, AmountDecimalValidator],
+                inject: [VALIDATED_OUTBOUND_OPTIONS, AmountDecimalValidator],
             },
             TransferStatusRepository,
             {
                 provide: AmountTypeConstraint,
                 useFactory: (options: OutboundOptions): AmountTypeConstraint =>
                     new AmountTypeConstraint(options.validation.strictAmountType),
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             {
                 provide: HasPayeeFspIdConstraint,
                 useFactory: (options: OutboundOptions): HasPayeeFspIdConstraint =>
                     new HasPayeeFspIdConstraint(options.validation.postSendmoneyPayeeFspIdRequired),
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             {
                 provide: PrefixOracleClient,
@@ -150,7 +149,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.oracle.prefixCacheTtlMs,
                     );
                 },
-                inject: [OUTBOUND_PARSED_OPTIONS, REDIS_CLIENT],
+                inject: [VALIDATED_OUTBOUND_OPTIONS, REDIS_CLIENT],
             },
             {
                 provide: OracleCentralRegistryClient,
@@ -160,7 +159,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.oracle.centralRegistryTimeouts ?? {},
                     );
                 },
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             {
                 provide: CatalystAxios,
@@ -169,7 +168,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         options.catalyst.url,
                         options.catalyst.timeouts ?? {},
                     ),
-                inject: [OUTBOUND_PARSED_OPTIONS],
+                inject: [VALIDATED_OUTBOUND_OPTIONS],
             },
             GovernmentPayerNameResolver,
             {
@@ -225,7 +224,7 @@ export class OutboundDomainModule extends ConfigurableModuleClass {
                         mutualTls?.httpsAgent(),
                     );
                 },
-                inject: [OUTBOUND_PARSED_OPTIONS, FspiopSettings, JwsSigner, Iso20022Transformer],
+                inject: [VALIDATED_OUTBOUND_OPTIONS, FspiopSettings, JwsSigner, Iso20022Transformer],
             },
         ];
     }

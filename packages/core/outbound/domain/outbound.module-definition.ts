@@ -3,6 +3,8 @@
 import { ConfigurableModuleBuilder, DynamicModule, ModuleMetadata, Provider } from '@nestjs/common';
 import { OutboundOptionsInput } from './outbound.schema';
 
+export const VALIDATED_OUTBOUND_OPTIONS = Symbol('ValidatedOutboundOptions');
+
 export interface OutboundDependencies {
     messaging: DynamicModule;
     redis: DynamicModule;

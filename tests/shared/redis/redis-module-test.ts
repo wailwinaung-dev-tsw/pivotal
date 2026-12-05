@@ -41,20 +41,32 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
             assert.equal(result.success, true);
             if (result.success) {
                 assert.equal(result.data.url, 'redis://localhost:6379');
-                assert.equal(result.data.defaultTtlMs, undefined);
             }
+        });
+    });
+
+    it('uses the per-call TTL and stores without expiry when omitted', async (t) => {
+        const moduleRef = await Test.createTestingModule({
+            imports: [RedisModule.register({ url: 'redis://localhost:6379' })],
+        }).compile();
+        const service = moduleRef.get(RedisClientService);
+        const client = service.rawClient();
+        const calls: unknown[][] = [];
+        t.mock.method(client, 'set', async (...args: unknown[]) => {
+            calls.push(args);
+            return 'OK';
         });
 
-        it('succeeds with valid url and defaultTtlMs', () => {
-            const result = redisOptionsSchema.safeParse({
-                url: 'redis://localhost:6379',
-                defaultTtlMs: 30000,
-            });
-            assert.equal(result.success, true);
-            if (result.success) {
-                assert.equal(result.data.defaultTtlMs, 30000);
-            }
-        });
+        try {
+            await service.set('expiring', { value: 1 }, 60000);
+            await service.set('persistent', { value: 2 });
+            assert.deepEqual(calls, [
+                ['expiring', '{"value":1}', { PX: 60000 }],
+                ['persistent', '{"value":2}'],
+            ]);
+        } finally {
+            await moduleRef.close();
+        }
     });
 
     describe('RedisModule.register', () => {
@@ -70,7 +82,6 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
                 imports: [
                     RedisModule.register({
                         url: 'redis://localhost:6379',
-                        defaultTtlMs: 5000,
                     }),
                 ],
                 providers: [ConsumerService],
@@ -97,7 +108,7 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
             await assert.rejects(
                 Test.createTestingModule({
                     imports: [RedisModule.registerAsync({
-                        useFactory: () => ({ url: 'redis://localhost:6379', defaultTtlMs: -1 }),
+                        useFactory: () => ({ url: '' }),
                     })],
                 }).compile(),
             );
@@ -109,7 +120,6 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
                     RedisModule.registerAsync({
                         useFactory: () => ({
                             url: 'redis://127.0.0.1:6379',
-                            defaultTtlMs: 10000,
                         }),
                     }),
                 ],

@@ -9,7 +9,7 @@ import {Transaction} from '@core/audit/domain/model';
 import {PIVOTAL_DB_READ_CONNECTION_NAME} from '@core/audit/domain/repository';
 import {ParticipantCertRepository, ParticipantDomainModule} from '@core/participant/domain';
 import {ParticipantSigningKeysCache} from '@core/participant/domain/component/store/participant-signing-keys-cache';
-import {PostSendMoneyHandler} from '@core/outbound/domain';
+import {PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
 import {JwsSigner} from '@shared/fspiop';
 import {REDIS_CLIENT} from '@shared/redis';
 import {AccessGuard} from '../../../packages/apps/web-outbound/component';
@@ -264,10 +264,11 @@ describe('WebOutboundSettings key provider', () => {
 
 describe('WebOutboundSettings Redis configuration', () => {
     it('requires a URL and a positive transfer cache TTL', () => {
-        assert.deepEqual(settings().redisOptions(), { url: 'redis://localhost:6379', defaultTtlMs: 900000 });
+        assert.deepEqual(settings().redisOptions(), { url: 'redis://localhost:6379' });
+        assert.equal(settings().outboundOptions().transferCacheTtlMs, 900000);
         assert.throws(() => settings({REDIS_URL: ''}).redisOptions(), /REDIS_URL/);
         for (const value of ['', '0', '-1']) {
-            assert.throws(() => settings({REDIS_CACHE_ITEM_TIMEOUT_MS: value}).redisOptions(), /REDIS_CACHE_ITEM_TIMEOUT_MS/);
+            assert.throws(() => settings({REDIS_CACHE_ITEM_TIMEOUT_MS: value}).outboundOptions(), /REDIS_CACHE_ITEM_TIMEOUT_MS/);
         }
     });
 });
@@ -297,9 +298,20 @@ describe('WebOutboundModule wiring', () => {
             const redis = moduleRef.get(REDIS_CLIENT);
             assert.equal(moduleRef.get(AccessGuard)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['redisClient'], redis);
+            assert.equal(moduleRef.get(PostSendMoneyHandler)['options'].transferCacheTtlMs, 900000);
             assert.equal(calls, 1);
         } finally {
             await moduleRef.close();
         }
+    });
+});
+
+describe('Outbound transfer cache TTL contract', () => {
+    it('requires a positive integer in domain options', () => {
+        const options = settings().outboundOptions();
+        for (const transferCacheTtlMs of [undefined, 0, -1, 1.5]) {
+            assert.equal(outboundOptionsSchema.safeParse({...options, transferCacheTtlMs}).success, false);
+        }
+        assert.equal(outboundOptionsSchema.safeParse(options).success, true);
     });
 });

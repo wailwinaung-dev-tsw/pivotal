@@ -89,7 +89,8 @@ function createHandler(
             },
         } as never,
         {
-            async set(key: string, value: unknown): Promise<void> {
+            async set(key: string, value: unknown, ttlMs: number): Promise<void> {
+                assert.equal(ttlMs, 60000);
                 if (deps.set != null) {
                     await deps.set(key, value);
                 }
@@ -105,6 +106,7 @@ function createHandler(
         } as never,
         {validate(): void {}} as never,
         new GovernmentPayerNameResolver(new MapGovernmentPayerDisplayNameStore(names)),
+        {transferCacheTtlMs: 60000},
     );
 }
 

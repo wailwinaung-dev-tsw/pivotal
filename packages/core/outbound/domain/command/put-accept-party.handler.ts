@@ -13,6 +13,8 @@ import {
     TransactionMessage,
 } from '@shared/messaging';
 import { IRedisClient, REDIS_CLIENT } from '@shared/redis';
+import { VALIDATED_OUTBOUND_OPTIONS } from '../outbound.module-definition';
+import type { OutboundOptions } from '../outbound.schema';
 import {
     Currency,
     ExtensionList,
@@ -68,6 +70,8 @@ export class PutAcceptPartyHandler
         private readonly payerProvidedFeesValidator: PayerProvidedFeesValidator,
         @Inject(SuspiciousTransactionMonitor)
         private readonly suspiciousTransactionMonitor: SuspiciousTransactionMonitor,
+        @Inject(VALIDATED_OUTBOUND_OPTIONS)
+        private readonly options: Pick<OutboundOptions, 'transferCacheTtlMs'>,
     ) {
     }
 
@@ -198,7 +202,7 @@ export class PutAcceptPartyHandler
 
             const response = PutAcceptPartyHandler.toResponse(transferRequest, callback);
 
-            await this.redisClient.set(transferId, transferRequest);
+            await this.redisClient.set(transferId, transferRequest, this.options.transferCacheTtlMs);
             await this.bus.publish(
                 AUDIT_TRANSACTION_SUBJECT,
                 TransactionMessage.response(

@@ -51,6 +51,7 @@ export const suspiciousOptionsSchema = z.object({
 });
 
 export const outboundOptionsSchema = z.object({
+    transferCacheTtlMs: z.number().int().positive(),
     fspiop: fspiopSettingsSchema,
     oracle: oracleOptionsSchema,
     validation: validationOptionsSchema,
