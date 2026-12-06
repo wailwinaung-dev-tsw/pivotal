@@ -66,6 +66,19 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             });
             assert.equal(parsed.url, 'nats://node1:4222,nats://node2:4222');
         });
+
+        it('parses timeout input and rejects invalid values', () => {
+            const url = 'nats://localhost:4222';
+            for (const timeoutMs of [undefined, '', '  ']) {
+                assert.equal(messagingOptionsSchema.parse({ url, timeoutMs }).timeoutMs, 2000);
+            }
+            for (const timeoutMs of [5000, '5000']) {
+                assert.equal(messagingOptionsSchema.parse({ url, timeoutMs }).timeoutMs, 5000);
+            }
+            for (const timeoutMs of ['bad', '0', '-1', '1.5', -1]) {
+                assert.equal(messagingOptionsSchema.safeParse({ url, timeoutMs }).success, false);
+            }
+        });
     });
 
     describe('register()', () => {

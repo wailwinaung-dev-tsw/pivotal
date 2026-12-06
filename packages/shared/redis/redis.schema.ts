@@ -3,8 +3,11 @@
 import { z } from 'zod';
 
 export const redisOptionsSchema = z.object({
-    url: z.string({ message: 'Redis URL is required' })
-        .min(1, 'Redis URL cannot be empty'),
+    url: z.preprocess(
+        (value: string | undefined) => value,
+        z.string({ message: 'Redis URL is required' })
+            .refine((value) => value.trim().length > 0, 'Redis URL cannot be empty'),
+    ),
 });
 
 export type RedisOptionsInput = z.input<typeof redisOptionsSchema>;

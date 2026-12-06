@@ -41,7 +41,7 @@ describe('CatalystModule', () => {
 
     it('rejects invalid options for sync and async registration', async () => {
         await assert.rejects(
-            Test.createTestingModule({ imports: [CatalystModule.register({ url: '' })] }).compile(),
+            Test.createTestingModule({ imports: [CatalystModule.register({ timeouts: { socketTimeoutMs: -1 } })] }).compile(),
         );
         await assert.rejects(
             Test.createTestingModule({

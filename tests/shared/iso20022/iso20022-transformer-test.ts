@@ -11,7 +11,7 @@ import {toFspiopSettings} from '../../../packages/shared/fspiop';
 import {ApiType} from '../../../packages/shared/iso20022/api-type';
 import {TransformFacades} from '@mojaloop/ml-schema-transformer-lib';
 import {WebInboundSettings} from '../../../packages/apps/web-inbound/required.settings';
-import {WebOutboundSettings} from '../../../packages/apps/web-outbound/required.settings';
+import {fspiopConfig} from '../../../packages/apps/web-outbound/config/fspiop.config';
 import {Iso20022Transformer} from '../../../packages/shared/iso20022/iso20022-transformer';
 
 describe('ISO 20022 target validation settings', () => {
@@ -33,36 +33,36 @@ describe('ISO 20022 target validation settings', () => {
         NATS_URL: 'nats://localhost:4222',
     };
     const runtimeSettings = (
-        Settings: typeof WebInboundSettings | typeof WebOutboundSettings,
+        Settings: 'inbound' | 'outbound',
         overrides: Record<string, string | undefined> = {},
     ): FspiopSettings => {
-        const settings = new Settings(new ConfigService({...baseEnv, ...overrides}));
-        return settings instanceof WebInboundSettings
-            ? settings.fspiopSettings()
-            : toFspiopSettings(settings.fspiopOptions());
+        const config = new ConfigService({...baseEnv, ...overrides});
+        return Settings === 'inbound'
+            ? new WebInboundSettings(config).fspiopSettings()
+            : toFspiopSettings(fspiopConfig(config));
     };
 
     it('passes the inbound environment flag into runtime settings', () => {
-        const settings = runtimeSettings(WebInboundSettings);
+        const settings = runtimeSettings('inbound');
         assert.equal(settings.validateTarget, true);
         assert.equal(settings.apiType, ApiType.ISO20022);
     });
 
     it('requires an inbound API type instead of defaulting to FSPIOP', () => {
         for (const value of [undefined, '', '   ']) {
-            assert.throws(() => runtimeSettings(WebInboundSettings, {API_TYPE: value}), /Missing required environment variable: API_TYPE/);
+            assert.throws(() => runtimeSettings('inbound', {API_TYPE: value}), /Missing required environment variable: API_TYPE/);
         }
     });
 
     it('rejects an unsupported inbound API type', () => {
-        assert.throws(() => runtimeSettings(WebInboundSettings, {API_TYPE: 'xml'}), /Invalid API_TYPE/);
+        assert.throws(() => runtimeSettings('inbound', {API_TYPE: 'xml'}), /Invalid API_TYPE/);
     });
 
-    for (const Settings of [WebInboundSettings, WebOutboundSettings]) {
-        describe(Settings.name, () => {
+    for (const Settings of ['inbound', 'outbound'] as const) {
+        describe(Settings, () => {
             it('requires the validation flag instead of defaulting to disabled', () => {
                 for (const value of [undefined, '', '   ']) {
-                    assert.throws(() => runtimeSettings(Settings, {FSPIOP_TRANSFORM_VALIDATE_TARGET: value}), /Missing required environment variable: FSPIOP_TRANSFORM_VALIDATE_TARGET/);
+                    assert.throws(() => runtimeSettings(Settings, {FSPIOP_TRANSFORM_VALIDATE_TARGET: value}), /validateTarget|FSPIOP_TRANSFORM_VALIDATE_TARGET/);
                 }
             });
 
@@ -76,7 +76,7 @@ describe('ISO 20022 target validation settings', () => {
             });
 
             it('rejects an invalid flag', () => {
-                assert.throws(() => runtimeSettings(Settings, {FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'}), /FSPIOP_TRANSFORM_VALIDATE_TARGET.*boolean/);
+                assert.throws(() => runtimeSettings(Settings, {FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'}), /validateTarget|FSPIOP_TRANSFORM_VALIDATE_TARGET/);
             });
         });
     }

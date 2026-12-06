@@ -4,7 +4,7 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FspiopAxios, FspiopClientModule, JwsSigner, MutualTlsAgent } from '../../../packages/shared/fspiop';
+import { FspiopAxios, FspiopClientModule, JwsSigner, MutualTlsAgent, fspiopSettingsSchema } from '../../../packages/shared/fspiop';
 import { ApiType } from '../../../packages/shared/iso20022/api-type';
 
 const options = {
@@ -24,6 +24,20 @@ const signer = { sign: async () => undefined };
 class SignerModule {}
 
 describe('FspiopClientModule', () => {
+    it('allows timeout settings without TLS verification flags', () => {
+        const parsed = fspiopSettingsSchema.parse({ ...options, timeouts: { socketTimeoutMs: 5000 } });
+        assert.equal(parsed.timeouts?.socketTimeoutMs, 5000);
+        assert.equal(parsed.timeouts?.verifyDomain, undefined);
+    });
+
+    it('rejects malformed or incomplete OAuth options', () => {
+        for (const hubAccessToken of ['broken', false, 42, null, [], {}, { timeoutMs: 5000 }, { tokenUrl: 'http://idp' }]) {
+            assert.equal(fspiopSettingsSchema.safeParse({ ...options, hubAccessToken }).success, false);
+        }
+        assert.equal(fspiopSettingsSchema.parse({ ...options, hubAccessToken: {
+            tokenUrl: undefined, clientId: undefined, clientSecret: undefined,
+        } }).hubAccessToken, undefined);
+    });
     it('validates options and resolves the client from sync and async registrations', async () => {
         for (const module of [
             FspiopClientModule.register({ ...options, imports: [SignerModule] }),

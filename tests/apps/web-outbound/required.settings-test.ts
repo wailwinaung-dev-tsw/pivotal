@@ -2,7 +2,7 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import * as assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {Module} from '@nestjs/common';
+import {DynamicModule, Module} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
 import {getRepositoryToken} from '@nestjs/typeorm';
 import {Transaction} from '@core/audit/domain/model';
@@ -10,14 +10,20 @@ import {PIVOTAL_DB_READ_CONNECTION_NAME} from '@core/audit/domain/repository';
 import {ParticipantCertRepository, ParticipantDomainModule} from '@core/participant/domain';
 import {ParticipantSigningKeysCache} from '@core/participant/domain/component/store/participant-signing-keys-cache';
 import {GetCurrentFxRateHandler, PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
-import {FspiopAxios, JwsSigner} from '@shared/fspiop';
-import {CatalystAxios} from '@shared/catalyst';
-import {REDIS_CLIENT} from '@shared/redis';
+import {FspiopAxios, JwsSigner, fspiopSettingsSchema} from '@shared/fspiop';
+import {CatalystAxios, catalystOptionsSchema} from '@shared/catalyst';
+import {REDIS_CLIENT, redisOptionsSchema} from '@shared/redis';
+import {messagingOptionsSchema} from '@shared/messaging';
 import {AccessGuard} from '../../../packages/apps/web-outbound/component';
-import {WebOutboundModule} from '../../../packages/apps/web-outbound/web-outbound.module';
+import {WebOutboundAppModule} from '../../../packages/apps/web-outbound/app.module';
 import {ConfigService} from '@nestjs/config';
-import {WebOutboundSettings} from '../../../packages/apps/web-outbound/required.settings';
+import {fspiopConfig} from '../../../packages/apps/web-outbound/config/fspiop.config';
+import {catalystConfig} from '../../../packages/apps/web-outbound/config/catalyst.config';
+import {participantConfig} from '../../../packages/apps/web-outbound/config/participant.config';
 import {ApiType} from '../../../packages/shared/iso20022/api-type';
+import {messagingConfig} from '../../../packages/apps/web-outbound/config/messaging.config';
+import {redisConfig} from '../../../packages/apps/web-outbound/config/redis.config';
+import {outboundConfig} from '../../../packages/apps/web-outbound/config/outbound.config';
 
 const BASE_ENV: Record<string, string> = {
     API_TYPE: 'fspiop',
@@ -37,69 +43,83 @@ const BASE_ENV: Record<string, string> = {
     NATS_URL: 'nats://localhost:4222',
 };
 
-function settings(overrides: Record<string, string | undefined> = {}): WebOutboundSettings {
-    return new WebOutboundSettings(new ConfigService({...BASE_ENV, ...overrides}));
+function config(overrides: Record<string, string | undefined> = {}): ConfigService {
+    return new ConfigService({...BASE_ENV, ...overrides});
 }
 
-describe('WebOutboundSettings payer fee validation', () => {
+
+const validatedOutbound = (source: ConfigService) => outboundOptionsSchema.parse(outboundConfig(source));
+const validatedFspiop = (source: ConfigService) => fspiopSettingsSchema.parse(fspiopConfig(source));
+const validatedCatalyst = (source: ConfigService) => catalystOptionsSchema.parse(catalystConfig(source));
+
+describe('Outbound configuration payer fee validation', () => {
     it('disables mandatory payer fees by default', () => {
-        const options = settings().outboundOptions();
+        const options = validatedOutbound(config());
 
         assert.equal(options.validation?.checkPayerFeeAsMandatory, false);
     });
 
     it('reads the mandatory flag', () => {
-        const options = settings({
+        const options = validatedOutbound(config({
             CHECK_PAYER_FEE_AS_MANDATORY: 'true',
-        }).outboundOptions();
+        }));
 
         assert.equal(options.validation?.checkPayerFeeAsMandatory, true);
     });
 
     it('rejects an invalid mandatory flag instead of silently disabling validation', () => {
         assert.throws(
-            () => settings({CHECK_PAYER_FEE_AS_MANDATORY: 'ture'}).outboundOptions(),
-            /Invalid environment variable CHECK_PAYER_FEE_AS_MANDATORY/,
+            () => validatedOutbound(config({CHECK_PAYER_FEE_AS_MANDATORY: 'ture'})),
+            /checkPayerFeeAsMandatory/,
         );
     });
 
     it('requires to.fspId by default', () => {
-        const options = settings().outboundOptions();
+        const options = validatedOutbound(config());
         assert.equal(options.validation?.postSendmoneyPayeeFspIdRequired, true);
     });
 
     it('allows making to.fspId optional via env', () => {
-        const options = settings({
+        const options = validatedOutbound(config({
             POST_SENDMONEY_PAYEE_FSPID_REQUIRED: 'false',
-        }).outboundOptions();
+        }));
         assert.equal(options.validation?.postSendmoneyPayeeFspIdRequired, false);
     });
     
     it('rejects an invalid payee fspId required flag', () => {
         assert.throws(
-            () => settings({POST_SENDMONEY_PAYEE_FSPID_REQUIRED: 'ture'}).outboundOptions(),
-            /Invalid environment variable POST_SENDMONEY_PAYEE_FSPID_REQUIRED/,
+            () => validatedOutbound(config({POST_SENDMONEY_PAYEE_FSPID_REQUIRED: 'ture'})),
+            /postSendmoneyPayeeFspIdRequired/,
         );
     });
 
     it('reads an explicit FSPIOP Hub API type', () => {
-        const options = settings().fspiopOptions();
+        const options = validatedFspiop(config());
 
         assert.equal(options.apiType, ApiType.FSPIOP);
     });
 
     it('reads ISO 20022 Hub API type from env', () => {
-        const options = settings({API_TYPE: 'iso20022'}).fspiopOptions();
+        const options = validatedFspiop(config({API_TYPE: 'iso20022'}));
 
         assert.equal(options.apiType, ApiType.ISO20022);
+        assert.equal(validatedFspiop(config({API_TYPE: ' ISO-20022 '})).apiType, ApiType.ISO20022);
+    });
+
+    it('requires explicit TLS verification flags and rejects malformed values', () => {
+        for (const name of ['FSPIOP_TLS_VERIFY_SERVER_CERT', 'FSPIOP_TLS_VERIFY_DOMAIN']) {
+            for (const value of [undefined, '', 'typo']) {
+                assert.throws(() => fspiopConfig(config({[name]: value})), new RegExp(name));
+            }
+        }
     });
 
     for (const name of ['API_TYPE', 'FSPIOP_TRANSFORM_VALIDATE_TARGET']) {
         it(`requires ${name} instead of using a default`, () => {
             for (const value of [undefined, '', '   ']) {
                 assert.throws(
-                    () => settings({[name]: value}).fspiopOptions(),
-                    new RegExp(`Missing required environment variable: ${name}`),
+                    () => validatedFspiop(config({[name]: value})),
+                    name === 'API_TYPE' ? /apiType/ : /validateTarget/,
                 );
             }
         });
@@ -107,22 +127,22 @@ describe('WebOutboundSettings payer fee validation', () => {
 
     it('rejects an unsupported Hub API type', () => {
         assert.throws(
-            () => settings({API_TYPE: 'xml'}).fspiopOptions(),
-            /Invalid API_TYPE/,
+            () => validatedFspiop(config({API_TYPE: 'xml'})),
+            /apiType/,
         );
     });
 
     it('passes the ISO target validation flag into runtime settings', () => {
-        assert.equal(settings().fspiopOptions().validateTarget, false);
-        assert.equal(settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'true'}).fspiopOptions().validateTarget, true);
+        assert.equal(validatedFspiop(config()).validateTarget, false);
+        assert.equal(validatedFspiop(config({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'true'})).validateTarget, true);
         assert.throws(
-            () => settings({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'}).fspiopOptions(),
-            /FSPIOP_TRANSFORM_VALIDATE_TARGET.*boolean/,
+            () => validatedFspiop(config({FSPIOP_TRANSFORM_VALIDATE_TARGET: 'ture'})),
+            /validateTarget/,
         );
     });
 
     it('defaults suspicious transaction monitoring to documented examples', () => {
-        const options = settings().outboundOptions();
+        const options = validatedOutbound(config());
 
         assert.equal(options.suspicious?.enabled, true);
         assert.equal(options.suspicious?.windowMinutes, 3);
@@ -137,12 +157,12 @@ describe('WebOutboundSettings payer fee validation', () => {
     });
 
     it('reads suspicious transaction monitoring env overrides', () => {
-        const options = settings({
+        const options = validatedOutbound(config({
             SUSPICIOUS_TRANSACTION_MONITORING_ENABLED: 'false',
             SUSPICIOUS_TRANSACTION_MONITORING_DURATION_MINUTES: '5',
             SUSPICIOUS_TRANSACTION_THRESHOLD: '20',
             SUSPICIOUS_TRANSACTION_MATCHING_FIELDS: 'payerIdValue,amount,currency',
-        }).outboundOptions();
+        }));
 
         assert.equal(options.suspicious?.enabled, false);
         assert.equal(options.suspicious?.windowMinutes, 5);
@@ -156,32 +176,48 @@ describe('WebOutboundSettings payer fee validation', () => {
 
     it('rejects invalid suspicious transaction matching fields', () => {
         assert.throws(
-            () => settings({
+            () => validatedOutbound(config({
                 SUSPICIOUS_TRANSACTION_MATCHING_FIELDS: 'payerFspId,notAField',
-            }).outboundOptions(),
-            /Invalid SUSPICIOUS_TRANSACTION_MATCHING_FIELDS value 'notAField'/,
+            })),
+            /matchingFields/,
         );
     });
 });
 
-describe('WebOutboundSettings messaging configuration', () => {
+describe('Messaging configuration', () => {
     it('reads the NATS messaging URL and default timeout', () => {
-        const options = settings();
+        const options = participantConfig(config());
 
         assert.equal(options.natsUrl(), 'nats://localhost:4222');
-        assert.equal(options.natsTimeoutMs(), 2000);
+        assert.equal(messagingOptionsSchema.parse(messagingConfig(config())).timeoutMs, 2000);
     });
 
     it('reads custom NATS timeout', () => {
-        const options = settings({ NATS_ACK_TIMEOUT_MS: '5000' });
+        assert.equal(messagingOptionsSchema.parse(messagingConfig(config({NATS_ACK_TIMEOUT_MS: '5000'}))).timeoutMs, 5000);
+    });
 
-        assert.equal(options.natsTimeoutMs(), 5000);
+    it('defaults a missing or blank timeout and rejects invalid values', () => {
+        for (const value of [undefined, '', ' ']) {
+            assert.equal(messagingOptionsSchema.parse(messagingConfig(config({NATS_ACK_TIMEOUT_MS: value}))).timeoutMs, 2000);
+        }
+        for (const value of ['0', '-1', '1.5', 'invalid']) {
+            assert.equal(messagingOptionsSchema.safeParse(messagingConfig(config({NATS_ACK_TIMEOUT_MS: value}))).success, false);
+        }
+    });
+
+    it('requires a non-blank NATS URL and validates its format in the messaging schema', () => {
+        for (const value of [undefined, '', '  ']) {
+            assert.equal(messagingOptionsSchema.safeParse(messagingConfig(config({NATS_URL: value}))).success, false);
+        }
+        const mapped = messagingConfig(config({NATS_URL: 'invalid-url'}));
+        assert.equal(messagingOptionsSchema.safeParse(mapped).success, false);
+        assert.equal(messagingOptionsSchema.safeParse(messagingConfig(config())).success, true);
     });
 });
 
-describe('WebOutboundSettings Catalyst current FX rate client', () => {
+describe('Catalyst configuration', () => {
     it('uses the local Catalyst defaults when settings are omitted', () => {
-        const options = settings().catalystOptions();
+        const options = validatedCatalyst(config());
 
         assert.equal(options?.url, 'http://localhost:4000');
         assert.deepEqual(options?.timeouts, {
@@ -191,11 +227,11 @@ describe('WebOutboundSettings Catalyst current FX rate client', () => {
     });
 
     it('reads the Catalyst URL and timeout settings', () => {
-        const options = settings({
+        const options = validatedCatalyst(config({
             CATALYST_URL: 'http://catalyst:8080',
             CATALYST_SOCKET_TIMEOUT_MS: '7000',
             CATALYST_CONNECTION_TIMEOUT_MS: '3000',
-        }).catalystOptions();
+        }));
 
         assert.equal(options?.url, 'http://catalyst:8080');
         assert.deepEqual(options?.timeouts, {
@@ -203,9 +239,13 @@ describe('WebOutboundSettings Catalyst current FX rate client', () => {
             connectionTimeoutMs: 3000,
         });
     });
+
+    it('rejects invalid timeout values', () => {
+        assert.equal(catalystOptionsSchema.safeParse(catalystConfig(config({CATALYST_SOCKET_TIMEOUT_MS: 'bad'}))).success, false);
+    });
 });
 
-describe('WebOutboundSettings Hub access token', () => {
+describe('FSPIOP Hub access token configuration', () => {
     const OAUTH = {
         FSPIOP_OAUTH_TOKEN_URL: 'https://idp.example/token',
         FSPIOP_OAUTH_CLIENT_ID: 'pivotal',
@@ -213,11 +253,11 @@ describe('WebOutboundSettings Hub access token', () => {
     };
 
     it('leaves the token off when none of the settings are given', () => {
-        assert.equal(settings().fspiopOptions().hubAccessToken, undefined);
+        assert.equal(validatedFspiop(config()).hubAccessToken, undefined);
     });
 
     it('reads all three settings', () => {
-        const token = settings({...OAUTH, FSPIOP_SOCKET_TIMEOUT_MS: '5000'}).fspiopOptions().hubAccessToken;
+        const token = validatedFspiop(config({...OAUTH, FSPIOP_SOCKET_TIMEOUT_MS: '5000'})).hubAccessToken;
 
         assert.deepEqual(token, {
             tokenUrl: 'https://idp.example/token',
@@ -230,52 +270,62 @@ describe('WebOutboundSettings Hub access token', () => {
     it('refuses a partial set instead of silently sending no token', () => {
         const {FSPIOP_OAUTH_CLIENT_SECRET: _omitted, ...partial} = OAUTH;
 
-        assert.throws(() => settings(partial).fspiopOptions(), /must be set together/);
+        assert.throws(() => validatedFspiop(config(partial)), /clientSecret/);
     });
 });
 
-describe('WebOutboundSettings key provider', () => {
+describe('Participant key provider configuration', () => {
 
     it('holds no keys when KEY_PROVIDER is unset or empty and signing is off', () => {
-        assert.equal(settings().keyProvider(), 'none');
-        assert.equal(settings({KEY_PROVIDER: ''}).keyProvider(), 'none');
+        assert.equal(participantConfig(config()).keyProvider!(), 'none');
+        assert.equal(participantConfig(config({KEY_PROVIDER: ''})).keyProvider!(), 'none');
     });
 
     it('refuses to sign without a key provider', () => {
         // An unset value used to mean plaintext keys in MySQL; signing must not inherit that.
         assert.throws(
-            () => settings({FSPIOP_USE_JWS: 'true'}).keyProvider(),
+            () => participantConfig(config({FSPIOP_USE_JWS: 'true'})).keyProvider!(),
             /FSPIOP_USE_JWS is true but KEY_PROVIDER is not set/);
     });
 
     it('refuses to sign through the HSM without its own crypto user', () => {
         assert.throws(
-            () => settings({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'pkcs11'}).keyProvider(),
+            () => participantConfig(config({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'pkcs11'})).keyProvider!(),
             /Set HSM_CRED_PATH/);
     });
 
     it('accepts a signing profile', () => {
-        assert.equal(settings({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'vault-kv'}).keyProvider(), 'vault-kv');
+        assert.equal(participantConfig(config({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'vault-kv'})).keyProvider!(), 'vault-kv');
         assert.equal(
-            settings({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'pkcs11', HSM_CRED_PATH: 'pivotal/hsmcred/web-outbound'})
-                .keyProvider(),
+            participantConfig(config({FSPIOP_USE_JWS: 'true', KEY_PROVIDER: 'pkcs11', HSM_CRED_PATH: 'pivotal/hsmcred/web-outbound'})).keyProvider!(),
             'pkcs11');
     });
 });
 
-describe('WebOutboundSettings Redis configuration', () => {
+describe('Redis and transfer cache configuration', () => {
     it('requires a URL and a positive transfer cache TTL', () => {
-        assert.deepEqual(settings().redisOptions(), { url: 'redis://localhost:6379' });
-        assert.equal(settings().outboundOptions().transferCacheTtlMs, 900000);
-        assert.throws(() => settings({REDIS_URL: ''}).redisOptions(), /REDIS_URL/);
-        for (const value of ['', '0', '-1']) {
-            assert.throws(() => settings({REDIS_CACHE_ITEM_TIMEOUT_MS: value}).outboundOptions(), /REDIS_CACHE_ITEM_TIMEOUT_MS/);
+        assert.deepEqual(redisConfig(config()), { url: 'redis://localhost:6379' });
+        assert.equal(validatedOutbound(config()).transferCacheTtlMs, 900000);
+        for (const value of [undefined, '', '  ']) {
+            assert.equal(redisOptionsSchema.safeParse(redisConfig(config({REDIS_URL: value}))).success, false);
+        }
+        assert.equal(redisOptionsSchema.safeParse(redisConfig(config())).success, true);
+        for (const value of [undefined, '', ' ']) {
+            assert.equal(outboundOptionsSchema.safeParse(outboundConfig(config({REDIS_CACHE_ITEM_TIMEOUT_MS: value}))).success, false);
+        }
+        for (const value of ['0', '-1', '1.5', 'invalid']) {
+            const options = outboundConfig(config({REDIS_CACHE_ITEM_TIMEOUT_MS: value}));
+            const result = outboundOptionsSchema.safeParse(options);
+            assert.equal(result.success, false);
+            if (!result.success) {
+                assert.ok(result.error.issues.some(issue => issue.path[0] === 'transferCacheTtlMs'));
+            }
         }
     });
 });
 
-describe('WebOutboundModule wiring', () => {
-    it('shares the configured Redis client across the guard and payment handler', async (t) => {
+describe('WebOutboundAppModule wiring', () => {
+    it('shares configured dependencies with the domain and guard', async () => {
         const participantExports = [JwsSigner, ParticipantCertRepository, ParticipantSigningKeysCache];
         @Module({
             providers: participantExports.map(provide => ({provide, useValue: {}})),
@@ -283,19 +333,17 @@ describe('WebOutboundModule wiring', () => {
         })
         class ParticipantStub {}
 
-        t.mock.method(ParticipantDomainModule, 'forRootAsync', () => ({module: ParticipantStub}));
-
-        let calls = 0;
-        const app = WebOutboundModule.forRootAsync({
-            useFactory: async () => {
-                calls++;
-                return settings({
-                    CATALYST_URL: 'http://catalyst:8080',
-                    CATALYST_SOCKET_TIMEOUT_MS: '7000',
-                });
-            },
+        const imports = Reflect.getMetadata('imports', WebOutboundAppModule) as DynamicModule[];
+        const participant = imports.find(entry => entry.module === ParticipantDomainModule);
+        assert.ok(participant);
+        const config = new ConfigService({
+            ...BASE_ENV,
+            CATALYST_URL: 'http://catalyst:8080',
+            CATALYST_SOCKET_TIMEOUT_MS: '7000',
         });
-        const moduleRef = await Test.createTestingModule({imports: [app]})
+        const moduleRef = await Test.createTestingModule({imports: [WebOutboundAppModule]})
+            .overrideModule(participant).useModule(ParticipantStub)
+            .overrideProvider(ConfigService).useValue(config)
             .overrideProvider(getRepositoryToken(Transaction, PIVOTAL_DB_READ_CONNECTION_NAME)).useValue({})
             .compile();
         try {
@@ -310,16 +358,28 @@ describe('WebOutboundModule wiring', () => {
             assert.equal(moduleRef.get(GetCurrentFxRateHandler)['catalystAxios'], catalyst);
             assert.equal(catalyst.catalystUrl, 'http://catalyst:8080');
             assert.equal(catalyst['params'].socketTimeoutMs, 7000);
-            assert.equal(calls, 1);
         } finally {
             await moduleRef.close();
+        }
+
+        for (const value of ['0', '-1', '1.5', 'invalid']) {
+            await assert.rejects(
+                Test.createTestingModule({imports: [WebOutboundAppModule]})
+                    .overrideModule(participant).useModule(ParticipantStub)
+                    .overrideProvider(ConfigService).useValue(
+                        new ConfigService({...BASE_ENV, REDIS_CACHE_ITEM_TIMEOUT_MS: value}),
+                    )
+                    .overrideProvider(getRepositoryToken(Transaction, PIVOTAL_DB_READ_CONNECTION_NAME)).useValue({})
+                    .compile(),
+                /transferCacheTtlMs/,
+            );
         }
     });
 });
 
 describe('Outbound transfer cache TTL contract', () => {
     it('requires a positive integer in domain options', () => {
-        const options = settings().outboundOptions();
+        const options = validatedOutbound(config());
         for (const transferCacheTtlMs of [undefined, 0, -1, 1.5]) {
             assert.equal(outboundOptionsSchema.safeParse({...options, transferCacheTtlMs}).success, false);
         }

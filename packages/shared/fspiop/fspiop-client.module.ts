@@ -37,11 +37,11 @@ import { FspiopSettingsOptions, FspiopSettingsOptionsInput, fspiopSettingsSchema
                 if (!options.useMutualTls) {
                     return null;
                 }
-                const params = options.timeouts ?? {};
+                const params = options.timeouts;
                 const agent = MutualTlsAgent.create({
-                    rejectUnauthorized: params.verifyServerCertificate ?? true,
-                    connectionTimeoutMs: params.connectionTimeoutMs,
-                    verifyDomain: params.verifyDomain,
+                    rejectUnauthorized: params?.verifyServerCertificate ?? true,
+                    connectionTimeoutMs: params?.connectionTimeoutMs,
+                    verifyDomain: params?.verifyDomain,
                 });
                 if (agent == null) {
                     throw new Error('Mutual TLS is enabled but no certificate or trust anchor is configured.');

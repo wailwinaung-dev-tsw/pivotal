@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { z } from 'zod';
+import { optionalPositiveInteger, optionalString } from '@shared/foundation/config-schema';
 
 export const catalystAxiosParamsSchema = z.object({
-    socketTimeoutMs: z.number().int().positive().optional(),
-    connectionTimeoutMs: z.number().int().positive().optional(),
+    socketTimeoutMs: optionalPositiveInteger,
+    connectionTimeoutMs: optionalPositiveInteger,
 });
 
 export const catalystOptionsSchema = z.object({
-    url: z.string().min(1).default('http://localhost:4000'),
+    url: optionalString.transform((value) => value ?? 'http://localhost:4000'),
     timeouts: catalystAxiosParamsSchema.optional(),
 }).default({
     url: 'http://localhost:4000',

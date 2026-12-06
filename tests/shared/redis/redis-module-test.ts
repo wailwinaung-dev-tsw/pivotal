@@ -36,6 +36,10 @@ describe('RedisModule (ConfigurableModuleBuilder + Zod)', () => {
             }
         });
 
+        it('rejects whitespace-only urls', () => {
+            assert.equal(redisOptionsSchema.safeParse({ url: '   ' }).success, false);
+        });
+
         it('succeeds with valid url', () => {
             const result = redisOptionsSchema.safeParse({ url: 'redis://localhost:6379' });
             assert.equal(result.success, true);
