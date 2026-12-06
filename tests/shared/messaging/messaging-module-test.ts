@@ -6,8 +6,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PartyIdType } from '@shared/fspiop';
 import {
+    NatsMessageBusService,
     IMessageBus,
     MESSAGE_BUS,
+    IResponseSubscriber,
+    RESPONSE_SUBSCRIBER,
     MessagingModule,
     messagingOptionsSchema,
     FspiopMessagingSubjects,
@@ -63,9 +66,29 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             });
             assert.equal(parsed.url, 'nats://node1:4222,nats://node2:4222');
         });
+
+        it('parses timeout input and rejects invalid values', () => {
+            const url = 'nats://localhost:4222';
+            for (const timeoutMs of [undefined, '', '  ']) {
+                assert.equal(messagingOptionsSchema.parse({ url, timeoutMs }).timeoutMs, 2000);
+            }
+            for (const timeoutMs of [5000, '5000']) {
+                assert.equal(messagingOptionsSchema.parse({ url, timeoutMs }).timeoutMs, 5000);
+            }
+            for (const timeoutMs of ['bad', '0', '-1', '1.5', -1]) {
+                assert.equal(messagingOptionsSchema.safeParse({ url, timeoutMs }).success, false);
+            }
+        });
     });
 
     describe('register()', () => {
+        it('rejects invalid options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({ imports: [MessagingModule.register({ url: '' })] }).compile(),
+                /Messaging URL cannot be empty/,
+            );
+        });
+
         it('provides MESSAGE_BUS token synchronously and encapsulates internal NATS provider', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [
@@ -84,14 +107,86 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             // Verify that MESSAGE_BUS resolves cleanly
             const busFromToken = moduleRef.get<IMessageBus>(MESSAGE_BUS);
             assert.equal(busFromToken, consumer.bus);
+
+            assert.throws(() => moduleRef.get(RESPONSE_SUBSCRIBER));
+            await moduleRef.close();
         });
     });
 
+    it('starts without response stream management when the subscriber is not enabled', async () => {
+        const bus = {
+            isConnected: true,
+            nc: { jetstream: () => { throw new Error('response stream management is not permitted'); } },
+        };
+        const moduleRef = await Test.createTestingModule({
+            imports: [MessagingModule.registerAsync({
+                useFactory: () => ({ url: 'nats://localhost:4222' }),
+            })],
+        }).overrideProvider(NatsMessageBusService).useValue(bus).compile();
+        try {
+            await moduleRef.init();
+            assert.throws(() => moduleRef.get(RESPONSE_SUBSCRIBER));
+        } finally {
+            await moduleRef.close();
+        }
+    });
+
+    it('receives callbacks after an asynchronous NATS connection at startup', async () => {
+        const subject = 'pivotal.fspiop.response.test';
+        let deliver!: () => void;
+        const incoming = new Promise<void>(resolve => { deliver = resolve; });
+        const messages = {
+            async *[Symbol.asyncIterator]() {
+                await incoming;
+                yield { subject, data: new TextEncoder().encode('{"ok":true}'), ack() {} };
+            },
+            stop() { deliver(); },
+        };
+        const jetstream = {
+            jetstreamManager: async () => ({
+                streams: { find: async () => 'responses' },
+                consumers: { add: async () => {}, delete: async () => {} },
+            }),
+            consumers: { get: async () => ({ consume: async () => messages }) },
+        };
+        const bus = {
+            isConnected: false,
+            async onModuleInit() {
+                await new Promise<void>(resolve => setImmediate(resolve));
+                this.isConnected = true;
+            },
+            nc: { jetstream: () => jetstream },
+        };
+        const moduleRef = await Test.createTestingModule({
+            imports: [MessagingModule.register({ url: 'nats://localhost:4222', enableResponseSubscriber: true })],
+        }).overrideProvider(NatsMessageBusService).useValue(bus).compile();
+        try {
+            await moduleRef.init();
+            const subscriber = moduleRef.get<IResponseSubscriber>(RESPONSE_SUBSCRIBER);
+            const waiter = subscriber.waitFor(subject, subject + '.error', undefined, 1000);
+            deliver();
+            assert.deepEqual(await waiter.promise, { ok: true });
+        } finally {
+            await moduleRef.close();
+        }
+    });
+
     describe('registerAsync()', () => {
+        it('rejects invalid factory options during module initialization', async () => {
+            await assert.rejects(
+                Test.createTestingModule({
+                    imports: [MessagingModule.registerAsync({
+                        useFactory: () => ({ url: 'nats://localhost:4222', timeoutMs: -1 }),
+                    })],
+                }).compile(),
+            );
+        });
+
         it('provides MESSAGE_BUS token asynchronously', async () => {
             const moduleRef = await Test.createTestingModule({
                 imports: [
                     MessagingModule.registerAsync({
+                        enableResponseSubscriber: true,
                         useFactory: () => ({
                             url: 'nats://async-test:4222',
                         }),
@@ -104,6 +199,10 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             assert.ok(consumer.bus != null);
             assert.equal(typeof consumer.bus.publish, 'function');
             assert.equal(typeof consumer.bus.subscribe, 'function');
+
+            const subscriber = moduleRef.get<IResponseSubscriber>(RESPONSE_SUBSCRIBER);
+            assert.ok(subscriber != null);
+            assert.equal(typeof subscriber.waitFor, 'function');
         });
     });
 

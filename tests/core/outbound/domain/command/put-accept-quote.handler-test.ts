@@ -117,7 +117,8 @@ function createHandler(cachedRequest: TransferRequest) {
             async get(): Promise<TransferRequest> {
                 return cachedRequest;
             },
-            async set(_key: string, value: TransferRequest): Promise<void> {
+            async set(_key: string, value: TransferRequest, ttlMs: number): Promise<void> {
+                assert.equal(ttlMs, 60000);
                 savedRequest = value;
             },
             async delete(): Promise<void> {
@@ -125,14 +126,15 @@ function createHandler(cachedRequest: TransferRequest) {
             },
         } as never,
         {
-            async publish(message: TransactionMessage): Promise<void> {
-                publishedMessages.push(message);
+            async publish(_subject: string, message: unknown): Promise<void> {
+                publishedMessages.push(message as TransactionMessage);
             },
         } as never,
         {
             validate(): void {
             },
         } as never,
+        {transferCacheTtlMs: 60000},
     );
 
     return {
@@ -273,6 +275,7 @@ describe('PutAcceptQuoteHandler', () => {
                 validate(): void {
                 },
             } as never,
+            {transferCacheTtlMs: 60000},
         );
 
         await assert.rejects(

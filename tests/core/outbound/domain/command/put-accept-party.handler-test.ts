@@ -124,14 +124,15 @@ describe('PutAcceptPartyHandler', () => {
                     async get(): Promise<TransferRequest> {
                         return cachedRequest;
                     },
-                    async set(_key: string, value: TransferRequest): Promise<void> {
+                    async set(_key: string, value: TransferRequest, ttlMs: number): Promise<void> {
+                        assert.equal(ttlMs, 60000);
                         savedRequest = value;
                     },
                     async delete(): Promise<void> {
                     },
                 } as never,
                 {
-                    async publish(message: TransactionMessage): Promise<void> {
+                    async publish(_subject: string, message: unknown): Promise<void> {
                         assert.ok(message);
                     },
                 } as never,
@@ -141,6 +142,7 @@ describe('PutAcceptPartyHandler', () => {
                 } as never,
                 new PayerProvidedFeesValidator(true, new AmountDecimalValidator(2)),
                 allowSuspiciousMonitor() as never,
+                {transferCacheTtlMs: 60000},
             );
 
             const output = await handler.execute(
@@ -187,7 +189,7 @@ describe('PutAcceptPartyHandler', () => {
                 },
             } as never,
             {
-                async publish(message: TransactionMessage): Promise<void> {
+                async publish(_subject: string, message: unknown): Promise<void> {
                     assert.ok(message);
                 },
             } as never,
@@ -197,6 +199,7 @@ describe('PutAcceptPartyHandler', () => {
             } as never,
             new PayerProvidedFeesValidator(false, new AmountDecimalValidator(2)),
             allowSuspiciousMonitor() as never,
+            {transferCacheTtlMs: 60000},
         );
 
         await assert.rejects(
@@ -248,7 +251,7 @@ describe('PutAcceptPartyHandler', () => {
                 },
             } as never,
             {
-                async publish(message: TransactionMessage): Promise<void> {
+                async publish(_subject: string, message: unknown): Promise<void> {
                     assert.ok(message);
                 },
             } as never,
@@ -266,6 +269,7 @@ describe('PutAcceptPartyHandler', () => {
                     );
                 },
             } as never,
+            {transferCacheTtlMs: 60000},
         );
 
         await assert.rejects(
