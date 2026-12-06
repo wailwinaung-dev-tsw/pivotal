@@ -8,7 +8,7 @@ import {
     QuoteRequestMessage,
     TransactionMessage,
 } from '@shared/messaging';
-import { MESSAGE_BUS_PORT, MessageBusPort } from '../../port';
+import { MESSAGE_BUS, IMessageBus } from '@shared/messaging';
 import { HandlePostQuotesCommand } from './handle-post-quotes.command';
 import { resolveGatewayCorrelationId } from '../gateway-audit';
 
@@ -17,8 +17,8 @@ export class HandlePostQuotesHandler
     implements ICommandHandler<HandlePostQuotesCommand, HandlePostQuotesCommand.Output> {
 
     constructor(
-        @Inject(MESSAGE_BUS_PORT)
-        private readonly bus: MessageBusPort,
+        @Inject(MESSAGE_BUS)
+        private readonly bus: IMessageBus,
     ) {}
 
     async execute(command: HandlePostQuotesCommand): Promise<HandlePostQuotesCommand.Output> {

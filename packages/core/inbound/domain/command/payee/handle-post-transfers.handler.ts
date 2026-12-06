@@ -8,7 +8,7 @@ import {
     TransactionMessage,
     TransferRequestMessage,
 } from '@shared/messaging';
-import { MESSAGE_BUS_PORT, MessageBusPort } from '../../port';
+import { MESSAGE_BUS, IMessageBus } from '@shared/messaging';
 import { HandlePostTransfersCommand } from './handle-post-transfers.command';
 import { resolveGatewayCorrelationId } from '../gateway-audit';
 
@@ -17,8 +17,8 @@ export class HandlePostTransfersHandler
     implements ICommandHandler<HandlePostTransfersCommand, HandlePostTransfersCommand.Output> {
 
     constructor(
-        @Inject(MESSAGE_BUS_PORT)
-        private readonly bus: MessageBusPort,
+        @Inject(MESSAGE_BUS)
+        private readonly bus: IMessageBus,
     ) {}
 
     async execute(command: HandlePostTransfersCommand): Promise<HandlePostTransfersCommand.Output> {

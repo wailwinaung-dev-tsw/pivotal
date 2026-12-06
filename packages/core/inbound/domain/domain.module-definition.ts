@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
-import { ConfigurableModuleBuilder, Provider, Type } from '@nestjs/common';
-import { MESSAGE_BUS_PORT, MessageBusPort } from './port';
+import { ConfigurableModuleBuilder, DynamicModule } from '@nestjs/common';
 
-export type PortBinding<T> =
-    | { useClass: Type<T> }
-    | { useValue: T }
-    | { useFactory: (...args: any[]) => T | Promise<T>; inject?: any[] }
-    | { useExisting: any };
+export interface InboundDependencies {
+    messaging: DynamicModule;
+}
 
-export interface InboundDomainExtras {
-    imports?: any[];
-    messageBus?: PortBinding<MessageBusPort>;
-    providers?: Provider[];
+export interface InboundModuleExtras {
+    dependencies?: InboundDependencies;
 }
 
 export const {
@@ -21,20 +16,15 @@ export const {
     OPTIONS_TYPE: INBOUND_DOMAIN_OPTIONS_TYPE,
     ASYNC_OPTIONS_TYPE: INBOUND_DOMAIN_ASYNC_OPTIONS_TYPE,
 } = new ConfigurableModuleBuilder<{}>({ moduleName: 'InboundDomain' })
-    .setExtras<InboundDomainExtras>(
-        { imports: [], providers: [] },
+    .setExtras<InboundModuleExtras>(
+        { dependencies: undefined },
         (definition, extras) => {
-            const extraProviders: Provider[] = [...(extras.providers ?? [])];
-            if (extras.messageBus) {
-                extraProviders.push({
-                    provide: MESSAGE_BUS_PORT,
-                    ...extras.messageBus,
-                });
+            if (!extras.dependencies?.messaging) {
+                throw new Error('InboundDomainModule requires a messaging dependency');
             }
             return {
                 ...definition,
-                imports: [...(definition.imports ?? []), ...(extras.imports ?? [])],
-                providers: [...(definition.providers ?? []), ...extraProviders],
+                imports: [...(definition.imports ?? []), extras.dependencies.messaging],
             };
         },
     )

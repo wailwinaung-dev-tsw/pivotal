@@ -7,7 +7,7 @@ import {ErrorInformationObject} from '../../dto';
 import {resolveFspiopResponseStream} from './fspiop-response-stream.resolver';
 
 /**
- * @deprecated Obsolete: Inbound domain publishes response messages via MessageBusPort and @shared/messaging.
+ * @deprecated Obsolete: Inbound domain publishes response messages via @shared/messaging.
  * Kept for temporary backward compatibility.
  */
 export class FspiopResponsePublisher implements OnModuleInit {

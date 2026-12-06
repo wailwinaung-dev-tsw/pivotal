@@ -3,7 +3,7 @@
 import { Inject } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { FspiopMessagingSubjects } from '@shared/messaging';
-import { MESSAGE_BUS_PORT, MessageBusPort } from '../../port';
+import { MESSAGE_BUS, IMessageBus } from '@shared/messaging';
 import { HandlePutPartiesCommand } from './handle-put-parties.command';
 
 @CommandHandler(HandlePutPartiesCommand)
@@ -11,8 +11,8 @@ export class HandlePutPartiesHandler
     implements ICommandHandler<HandlePutPartiesCommand, HandlePutPartiesCommand.Output> {
 
     constructor(
-        @Inject(MESSAGE_BUS_PORT)
-        private readonly bus: MessageBusPort,
+        @Inject(MESSAGE_BUS)
+        private readonly bus: IMessageBus,
     ) {
     }
 

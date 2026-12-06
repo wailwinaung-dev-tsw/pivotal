@@ -9,7 +9,7 @@ import {
     ParticipantRepository,
 } from '@core/participant/domain';
 import {InboundDomainModule} from '@core/inbound/domain';
-import {MESSAGE_BUS, MessagingModule} from '@shared/messaging';
+import {MessagingModule} from '@shared/messaging';
 import {FspInboundGuard, FspiopSettings} from '@shared/fspiop';
 import {PartiesController, QuotesController, TransfersController,} from './controllers';
 import {WebInboundSettings} from './required.settings';
@@ -42,8 +42,7 @@ export class WebInboundModule {
         });
 
         const inboundDomainModule = InboundDomainModule.register({
-            imports: [messagingModule],
-            messageBus: { useExisting: MESSAGE_BUS },
+            dependencies: { messaging: messagingModule },
         });
 
         return {

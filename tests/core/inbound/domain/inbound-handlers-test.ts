@@ -12,10 +12,7 @@ import {
     TransferPatchMessage,
     TransferRequestMessage,
 } from '@shared/messaging';
-import {
-    MESSAGE_BUS_PORT,
-    MessageBusPort,
-} from '../../../../packages/core/inbound/domain/port';
+import { IMessageBus } from '@shared/messaging';
 import {
     HandleGetPartiesCommand,
     HandleGetPartiesHandler,
@@ -35,16 +32,17 @@ import {
     HandlePutTransfersHandler,
 } from '../../../../packages/core/inbound/domain/command/payer';
 
-describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
+describe('Inbound Domain Handlers (Pure Domain with IMessageBus)', () => {
     const publishedMessages: Array<{ subject: string; message: any }> = [];
 
-    const mockBus: MessageBusPort = {
+    const mockBus: IMessageBus = {
+        subscribe: async () => {},
         publish: async (subject, message) => {
             publishedMessages.push({ subject, message });
         },
     };
 
-    it('HandleGetPartiesHandler publishes PartyLookupMessage via MessageBusPort', async () => {
+    it('HandleGetPartiesHandler publishes PartyLookupMessage via IMessageBus', async () => {
         const handler = new HandleGetPartiesHandler(mockBus);
         await handler.execute(
             new HandleGetPartiesCommand(
@@ -65,7 +63,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.equal(published.message.partyId, '0912345678');
     });
 
-    it('HandlePostQuotesHandler publishes via MessageBusPort', async () => {
+    it('HandlePostQuotesHandler publishes via IMessageBus', async () => {
         const handler = new HandlePostQuotesHandler(mockBus);
         await handler.execute(
             new HandlePostQuotesCommand(
@@ -85,7 +83,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.equal(quote.message.request.quoteId, 'q-1');
     });
 
-    it('HandlePostTransfersHandler publishes via MessageBusPort', async () => {
+    it('HandlePostTransfersHandler publishes via IMessageBus', async () => {
         const handler = new HandlePostTransfersHandler(mockBus);
         await handler.execute(
             new HandlePostTransfersCommand(
@@ -103,7 +101,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.equal(transfer.message.request.transferId, 'tf-1');
     });
 
-    it('HandlePatchTransfersHandler publishes via MessageBusPort', async () => {
+    it('HandlePatchTransfersHandler publishes via IMessageBus', async () => {
         const handler = new HandlePatchTransfersHandler(mockBus);
         await handler.execute(
             new HandlePatchTransfersCommand(
@@ -122,7 +120,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.equal(patch.message.transferId, 'tf-1');
     });
 
-    it('HandlePutPartiesHandler publishes via MessageBusPort', async () => {
+    it('HandlePutPartiesHandler publishes via IMessageBus', async () => {
         const handler = new HandlePutPartiesHandler(mockBus);
         await handler.execute(
             new HandlePutPartiesCommand(
@@ -142,7 +140,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.ok(published);
     });
 
-    it('HandlePutQuotesHandler publishes via MessageBusPort', async () => {
+    it('HandlePutQuotesHandler publishes via IMessageBus', async () => {
         const handler = new HandlePutQuotesHandler(mockBus);
         await handler.execute(
             new HandlePutQuotesCommand(
@@ -160,7 +158,7 @@ describe('Inbound Domain Handlers (Pure Domain with MessageBusPort)', () => {
         assert.ok(published);
     });
 
-    it('HandlePutTransfersHandler publishes via MessageBusPort', async () => {
+    it('HandlePutTransfersHandler publishes via IMessageBus', async () => {
         const handler = new HandlePutTransfersHandler(mockBus);
         await handler.execute(
             new HandlePutTransfersCommand(

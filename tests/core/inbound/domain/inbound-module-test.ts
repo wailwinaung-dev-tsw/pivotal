@@ -2,59 +2,34 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import {
-    InboundDomainModule,
-    MESSAGE_BUS_PORT,
-    MessageBusPort,
-    HandleGetPartiesHandler,
-    HandlePostQuotesHandler,
-    HandlePutPartiesHandler,
-} from '../../../../packages/core/inbound/domain';
+import { IMessageBus, MESSAGE_BUS } from '@shared/messaging';
+import { HandleGetPartiesHandler, HandlePostQuotesHandler, HandlePutPartiesHandler, InboundDomainModule } from '../../../../packages/core/inbound/domain';
 
-describe('InboundDomainModule (ConfigurableModuleBuilder with MessageBusPort)', () => {
-    const mockBus: MessageBusPort = {
-        publish: async () => {},
-    };
+const mockBus: IMessageBus = { publish: async () => {}, subscribe: async () => {} };
 
-    it('successfully registers synchronously with messageBus port provided', async () => {
+@Module({ providers: [{ provide: MESSAGE_BUS, useValue: mockBus }], exports: [MESSAGE_BUS] })
+class MessagingStub {}
+const messaging = { module: MessagingStub };
+
+describe('InboundDomainModule messaging dependency', () => {
+    it('resolves handlers with the supplied messaging module', async () => {
         const moduleRef = await Test.createTestingModule({
-            imports: [
-                InboundDomainModule.register({
-                    messageBus: { useValue: mockBus },
-                }),
-            ],
+            imports: [InboundDomainModule.register({ dependencies: { messaging } })],
         }).compile();
-
-        // Check port resolution
-        const bus = moduleRef.get<MessageBusPort>(MESSAGE_BUS_PORT);
-        assert.equal(bus, mockBus);
-
-        // Check command handlers resolution
-        const getPartiesHandler = moduleRef.get(HandleGetPartiesHandler);
-        const postQuotesHandler = moduleRef.get(HandlePostQuotesHandler);
-        const putPartiesHandler = moduleRef.get(HandlePutPartiesHandler);
-
-        assert.ok(getPartiesHandler);
-        assert.ok(postQuotesHandler);
-        assert.ok(putPartiesHandler);
+        try {
+            assert.equal(moduleRef.get(MESSAGE_BUS), mockBus);
+            assert.ok(moduleRef.get(HandleGetPartiesHandler));
+            assert.ok(moduleRef.get(HandlePostQuotesHandler));
+            assert.ok(moduleRef.get(HandlePutPartiesHandler));
+        } finally {
+            await moduleRef.close();
+        }
     });
 
-    it('successfully registers asynchronously with useClass and useFactory bindings', async () => {
-        class CustomBusAdapter implements MessageBusPort {
-            async publish(): Promise<void> {}
-        }
-
-        const moduleRef = await Test.createTestingModule({
-            imports: [
-                InboundDomainModule.registerAsync({
-                    messageBus: { useClass: CustomBusAdapter },
-                    useFactory: () => ({}),
-                }),
-            ],
-        }).compile();
-
-        const bus = moduleRef.get<MessageBusPort>(MESSAGE_BUS_PORT);
-        assert.ok(bus instanceof CustomBusAdapter);
+    it('rejects registration without the messaging dependency', () => {
+        assert.throws(() => InboundDomainModule.register({}), /requires a messaging dependency/);
+        assert.throws(() => InboundDomainModule.registerAsync({ useFactory: () => ({}) }), /requires a messaging dependency/);
     });
 });

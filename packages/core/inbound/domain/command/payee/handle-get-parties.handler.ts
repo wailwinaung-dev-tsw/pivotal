@@ -3,7 +3,7 @@
 import { Inject } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { FspiopMessagingSubjects, PartyLookupMessage } from '@shared/messaging';
-import { MESSAGE_BUS_PORT, MessageBusPort } from '../../port';
+import { MESSAGE_BUS, IMessageBus } from '@shared/messaging';
 import { HandleGetPartiesCommand } from './handle-get-parties.command';
 import { resolveGatewayCorrelationId } from '../gateway-audit';
 
@@ -12,8 +12,8 @@ export class HandleGetPartiesHandler
     implements ICommandHandler<HandleGetPartiesCommand, HandleGetPartiesCommand.Output> {
 
     constructor(
-        @Inject(MESSAGE_BUS_PORT)
-        private readonly bus: MessageBusPort,
+        @Inject(MESSAGE_BUS)
+        private readonly bus: IMessageBus,
     ) {}
 
     async execute(command: HandleGetPartiesCommand): Promise<HandleGetPartiesCommand.Output> {

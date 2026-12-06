@@ -3,7 +3,7 @@
 import { Inject } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { AuditMessagingSubjects, FspiopMessagingSubjects, TransactionMessage } from '@shared/messaging';
-import { MESSAGE_BUS_PORT, MessageBusPort } from '../../port';
+import { MESSAGE_BUS, IMessageBus } from '@shared/messaging';
 import { HandlePutQuotesErrorCommand } from './handle-put-quotes-error.command';
 import { resolveGatewayCorrelationId } from '../gateway-audit';
 
@@ -13,8 +13,8 @@ export class HandlePutQuotesErrorHandler
 {
 
     constructor(
-        @Inject(MESSAGE_BUS_PORT)
-        private readonly bus: MessageBusPort,
+        @Inject(MESSAGE_BUS)
+        private readonly bus: IMessageBus,
     ) {
     }
 
