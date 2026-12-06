@@ -27,7 +27,11 @@ import { dfspFacingMutualTlsMandatory, jwtPolicy } from './config/guards.config'
 
 const configSource = { imports: [ConfigModule], inject: [ConfigService] };
 
-const messaging = MessagingModule.registerAsync({ ...configSource, useFactory: messagingConfig });
+const messaging = MessagingModule.registerAsync({
+    ...configSource,
+    useFactory: messagingConfig,
+    enableResponseSubscriber: true
+});
 const redis = RedisModule.registerAsync({ ...configSource, useFactory: redisConfig });
 const catalyst = CatalystModule.registerAsync({ ...configSource, useFactory: catalystConfig });
 const participant = ParticipantDomainModule.forRootAsync({ ...configSource, useFactory: participantConfig });

@@ -8,9 +8,7 @@ import {
 } from './messaging.module-definition';
 import { MessagingOptions, MessagingOptionsInput, messagingOptionsSchema } from './messaging.schema';
 import { MESSAGE_BUS } from './message-bus.interface';
-import { RESPONSE_SUBSCRIBER } from './response-subscriber.interface';
 import { NatsMessageBusService } from './providers/nats/nats-message-bus.service';
-import { ResponseSubscriberService } from './providers/nats/response-subscriber.service';
 
 @Module({
     providers: [
@@ -34,18 +32,7 @@ import { ResponseSubscriberService } from './providers/nats/response-subscriber.
             provide: MESSAGE_BUS,
             useExisting: NatsMessageBusService,
         },
-        {
-            provide: ResponseSubscriberService,
-            useFactory: (natsBus: NatsMessageBusService): ResponseSubscriberService => {
-                return new ResponseSubscriberService(natsBus);
-            },
-            inject: [NatsMessageBusService],
-        },
-        {
-            provide: RESPONSE_SUBSCRIBER,
-            useExisting: ResponseSubscriberService,
-        },
     ],
-    exports: [MESSAGE_BUS, RESPONSE_SUBSCRIBER],
+    exports: [MESSAGE_BUS],
 })
 export class MessagingModule extends ConfigurableModuleClass {}

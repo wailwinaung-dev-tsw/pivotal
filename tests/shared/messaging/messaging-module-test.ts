@@ -108,11 +108,27 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             const busFromToken = moduleRef.get<IMessageBus>(MESSAGE_BUS);
             assert.equal(busFromToken, consumer.bus);
 
-            // Verify that RESPONSE_SUBSCRIBER resolves cleanly
-            const subscriber = moduleRef.get<IResponseSubscriber>(RESPONSE_SUBSCRIBER);
-            assert.ok(subscriber != null);
-            assert.equal(typeof subscriber.waitFor, 'function');
+            assert.throws(() => moduleRef.get(RESPONSE_SUBSCRIBER));
+            await moduleRef.close();
         });
+    });
+
+    it('starts without response stream management when the subscriber is not enabled', async () => {
+        const bus = {
+            isConnected: true,
+            nc: { jetstream: () => { throw new Error('response stream management is not permitted'); } },
+        };
+        const moduleRef = await Test.createTestingModule({
+            imports: [MessagingModule.registerAsync({
+                useFactory: () => ({ url: 'nats://localhost:4222' }),
+            })],
+        }).overrideProvider(NatsMessageBusService).useValue(bus).compile();
+        try {
+            await moduleRef.init();
+            assert.throws(() => moduleRef.get(RESPONSE_SUBSCRIBER));
+        } finally {
+            await moduleRef.close();
+        }
     });
 
     it('receives callbacks after an asynchronous NATS connection at startup', async () => {
@@ -142,7 +158,7 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             nc: { jetstream: () => jetstream },
         };
         const moduleRef = await Test.createTestingModule({
-            imports: [MessagingModule.register({ url: 'nats://localhost:4222' })],
+            imports: [MessagingModule.register({ url: 'nats://localhost:4222', enableResponseSubscriber: true })],
         }).overrideProvider(NatsMessageBusService).useValue(bus).compile();
         try {
             await moduleRef.init();
@@ -170,6 +186,7 @@ describe('MessagingModule (ConfigurableModuleBuilder + Zod with Nats Provider)',
             const moduleRef = await Test.createTestingModule({
                 imports: [
                     MessagingModule.registerAsync({
+                        enableResponseSubscriber: true,
                         useFactory: () => ({
                             url: 'nats://async-test:4222',
                         }),
