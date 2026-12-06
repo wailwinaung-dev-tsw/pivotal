@@ -3,7 +3,7 @@
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { GovernmentPayerDisplayNameStore, OutboundDomainModule } from '@core/outbound/domain';
+import { OutboundDomainModule } from '@core/outbound/domain';
 import {
     ParticipantAccessKeyStore,
     ParticipantCertRepository,
@@ -40,15 +40,13 @@ const outbound = OutboundDomainModule.registerAsync({
     imports: [ConfigModule, participant],
     inject: [ConfigService],
     useFactory: outboundConfig,
-    dependencies: { messaging, redis, catalyst, fspiop },
-    providers: [
-        {
-            provide: GovernmentPayerDisplayNameStore,
-            inject: [ParticipantSigningKeysCache],
-            useFactory: (cache: ParticipantSigningKeysCache): GovernmentPayerDisplayNameStore =>
-                new ParticipantGovernmentPayerDisplayNameStore(cache),
-        },
-    ],
+    dependencies: {
+        messaging,
+        redis,
+        catalyst,
+        fspiop,
+        governmentPayerDisplayNameStore: ParticipantGovernmentPayerDisplayNameStore,
+    },
 });
 
 @Module({

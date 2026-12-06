@@ -9,7 +9,7 @@ import {Transaction} from '@core/audit/domain/model';
 import {PIVOTAL_DB_READ_CONNECTION_NAME} from '@core/audit/domain/repository';
 import {ParticipantCertRepository, ParticipantDomainModule} from '@core/participant/domain';
 import {ParticipantSigningKeysCache} from '@core/participant/domain/component/store/participant-signing-keys-cache';
-import {GetCurrentFxRateHandler, PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
+import {GetCurrentFxRateHandler, GovernmentPayerDisplayNameStore, OutboundDependencies, OutboundDomainModule, PostSendMoneyHandler, outboundOptionsSchema} from '@core/outbound/domain';
 import {FspiopAxios, JwsSigner, fspiopSettingsSchema} from '@shared/fspiop';
 import {CatalystAxios, catalystOptionsSchema} from '@shared/catalyst';
 import {REDIS_CLIENT, redisOptionsSchema} from '@shared/redis';
@@ -328,7 +328,12 @@ describe('WebOutboundAppModule wiring', () => {
     it('shares configured dependencies with the domain and guard', async () => {
         const participantExports = [JwsSigner, ParticipantCertRepository, ParticipantSigningKeysCache];
         @Module({
-            providers: participantExports.map(provide => ({provide, useValue: {}})),
+            providers: participantExports.map(provide => ({
+                provide,
+                useValue: provide === ParticipantSigningKeysCache
+                    ? {getGovernmentPayerDisplayName: (fspId: string) => fspId === 'gov' ? 'Treasury' : undefined}
+                    : {},
+            })),
             exports: participantExports,
         })
         class ParticipantStub {}
@@ -348,6 +353,7 @@ describe('WebOutboundAppModule wiring', () => {
             .compile();
         try {
             const redis = moduleRef.get(REDIS_CLIENT);
+            assert.equal(moduleRef.get(GovernmentPayerDisplayNameStore).get('gov'), 'Treasury');
             assert.equal(moduleRef.get(AccessGuard)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['redisClient'], redis);
             assert.equal(moduleRef.get(PostSendMoneyHandler)['options'].transferCacheTtlMs, 900000);
@@ -374,6 +380,25 @@ describe('WebOutboundAppModule wiring', () => {
                 /transferCacheTtlMs/,
             );
         }
+    });
+});
+
+describe('Outbound dependency contract', () => {
+    it('rejects a missing government payer display name store', () => {
+        @Module({})
+        class DependencyStub {}
+        const dependency = {module: DependencyStub};
+        const dependencies = {
+            messaging: dependency,
+            redis: dependency,
+            catalyst: dependency,
+            fspiop: dependency,
+        } as OutboundDependencies;
+
+        assert.throws(
+            () => OutboundDomainModule.registerAsync({ useFactory: () => outboundConfig(config()), dependencies }),
+            /requires a government payer display name store/,
+        );
     });
 });
 
